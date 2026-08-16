@@ -1,0 +1,6 @@
+{
+  "name": "Jijamata Madhyamik - Bonafide Certificate System",
+  "description": "School Bonafide Certificate web application for Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

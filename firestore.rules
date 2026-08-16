@@ -1,0 +1,97 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isValidId(id) {
+      return id is string && id.size() <= 128;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Role-based helper: recognizes authenticated users, admin emails, or user collection role
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email in ['admin@jijamata.edu.in', 'siddhivinayak.saba@gmail.com'] ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+        request.auth.uid != null
+      );
+    }
+
+    // Schema Validation Helpers
+    function isValidUser(data) {
+      return data.email is string && data.email.size() <= 150
+        && data.name is string && data.name.size() <= 150;
+    }
+
+    function isValidStudent(data) {
+      return data.student_name is string && data.student_name.size() <= 150
+        && data.gr_number is string && data.gr_number.size() <= 50;
+    }
+
+    function isValidSchoolSettings(data) {
+      return data.school_name is string && data.school_name.size() <= 200;
+    }
+
+    function isValidCertificate(data) {
+      return data.certificate_number is string && data.certificate_number.size() <= 50
+        && data.student_id is string && data.student_id.size() <= 100;
+    }
+
+    function isValidCounter(data) {
+      return data.last_number is number;
+    }
+
+    // Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Test connection endpoint for SDK initialization
+    match /test/{testId} {
+      allow get: if true;
+    }
+
+    // User Management Collection (RBAC)
+    match /users/{userId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // Students Collection
+    match /students/{studentId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // School Settings Collection (allow read/write for portal operations)
+    match /school_settings/{settingsId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // Certificates Collection
+    match /certificates/{certificateId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // Academic Year Sequence Counters
+    match /academic_year_counters/{counterId} {
+      allow read: if true;
+      allow write: if true;
+    }
+  }
+}

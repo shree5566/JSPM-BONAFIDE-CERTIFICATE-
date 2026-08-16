@@ -1,0 +1,44 @@
+import { SchoolSettings, Student } from '../types';
+import { DEFAULT_LOGO_DATA_URL } from './defaultLogo';
+
+export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
+  id: 'default',
+  school_name: 'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati',
+  address: 'Tal - Indapur, Dist - Pune 413103',
+  certificate_prefix: 'BON',
+  academic_year: '2026-27',
+  principal_name: 'Shri. S. R. Patil (Headmaster)',
+  logo_url: DEFAULT_LOGO_DATA_URL,
+  signature_url: 'https://images.unsplash.com/photo-1600132806370-bf17e65e942f?w=200&auto=format&fit=crop&q=80',
+  watermark_enabled: true,
+  watermark_opacity: 10,
+  watermark_size: 'medium',
+  watermark_position: 'center',
+  watermark_rotation: 0,
+  watermark_show_in_pdf: true,
+  watermark_show_in_print: true,
+  updated_at: new Date().toISOString(),
+};
+
+// Clean starting state with zero dummy/mock students
+export const INITIAL_STUDENTS: Student[] = [];
+
+export const AVAILABLE_CLASSES = [
+  '5th',
+  '6th',
+  '7th',
+  '8th',
+  '9th',
+  '10th',
+  '11th Arts',
+  '11th Commerce',
+  '11th Science',
+  '12th Arts',
+  '12th Commerce',
+  '12th Science',
+];
+
+export const AVAILABLE_DIVISIONS = ['A', 'B', 'C', 'D'];
+
+export const ACADEMIC_YEARS = ['2026-27', '2027-28', '2028-29', '2029-30', '2030-31'];
+
