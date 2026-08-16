@@ -1,20 +1,23 @@
-export type Gender = 'Male' | 'Female' | 'Other';
+export type Gender = 'Male' | 'Female';
 export type StudentStatus = 'Active' | 'Inactive';
 
 export interface Student {
   id: string;
   student_name: string;
   parent_name: string;
+  religion: string;
+  caste: string;
   gr_number: string;
-  date_of_birth: string; // YYYY-MM-DD
   gender: Gender;
+  date_of_birth: string; // YYYY-MM-DD
+  birth_place: string; // e.g. Sarati, Tal - Indapur, Dist - Pune
   class: string; // e.g., '5th', '6th', '10th', '12th Science'
   division: string; // e.g., 'A', 'B'
   academic_year: string; // e.g., '2026-27'
-  admission_number: string;
-  admission_date: string; // YYYY-MM-DD
-  address: string;
+  address?: string;
   status: StudentStatus;
+  admission_number?: string;
+  admission_date?: string;
   created_at: string;
   updated_at: string;
 }
@@ -67,15 +70,18 @@ export interface Certificate {
   student_id: string;
   student_name_snapshot: string;
   parent_name_snapshot: string;
+  religion_snapshot: string;
+  caste_snapshot: string;
   gr_number_snapshot: string;
-  date_of_birth_snapshot: string;
   gender_snapshot: Gender;
+  date_of_birth_snapshot: string;
+  birth_place_snapshot: string;
   class_snapshot: string;
   division_snapshot: string;
-  admission_number_snapshot: string;
-  admission_date_snapshot: string;
   academic_year: string;
   certificate_date: string;
+  admission_number_snapshot?: string;
+  admission_date_snapshot?: string;
   created_at: string;
   created_by: string;
   status: CertificateStatus;

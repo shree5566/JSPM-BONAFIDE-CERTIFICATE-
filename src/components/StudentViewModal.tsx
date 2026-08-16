@@ -1,6 +1,7 @@
 import React from 'react';
 import { Student, SchoolSettings } from '../types';
 import { X, User, Calendar, MapPin, Hash, GraduationCap, School, FileText, CheckCircle2 } from 'lucide-react';
+import { formatDateDisplay } from '../lib/pdfUtils';
 
 interface StudentViewModalProps {
   student: Student | null;
@@ -21,11 +22,11 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl overflow-hidden my-8">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden my-8">
         {/* Header */}
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <User className="w-5 h-5 text-slate-300" />
+            <User className="w-5 h-5 text-amber-400" />
             <h3 className="font-bold text-base">Student Profile Record</h3>
           </div>
           <button
@@ -38,13 +39,13 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
           {/* Top Profile Summary Card */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-start justify-between gap-4">
             <div>
               <span className="inline-flex items-center gap-1 font-mono font-bold text-xs bg-slate-900 text-white px-2.5 py-0.5 rounded-md mb-1.5">
                 <Hash className="w-3 h-3" />
-                {student.gr_number}
+                GR: {student.gr_number}
               </span>
               <h4 className="text-lg font-bold text-slate-900">{student.student_name}</h4>
               <p className="text-xs text-slate-600 font-medium">
@@ -63,19 +64,19 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
             </span>
           </div>
 
-          {/* School Banner reference */}
+          {/* School Reference */}
           <div className="text-xs text-slate-500 border-l-2 border-slate-300 pl-3 py-0.5">
             <strong>School:</strong> {settings.school_name}
           </div>
 
-          {/* Grid of Details */}
-          <div className="grid grid-cols-2 gap-4 text-xs">
+          {/* Grid of Student Details */}
+          <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
               <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
                 Class & Division
               </span>
               <span className="font-bold text-slate-900 text-sm block">
-                {student.class} — Division {student.division}
+                Class {student.class}, Division {student.division}
               </span>
             </div>
 
@@ -83,17 +84,17 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
               <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
                 Academic Year
               </span>
-              <span className="font-bold text-slate-900 text-sm block">
+              <span className="font-bold text-slate-900 text-sm block font-mono">
                 {student.academic_year}
               </span>
             </div>
 
             <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
               <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
-                Date of Birth
+                Religion & Caste
               </span>
-              <span className="font-bold text-slate-900 block font-mono">
-                {student.date_of_birth}
+              <span className="font-bold text-slate-900 block">
+                {student.religion || 'Hindu'} — {student.caste || 'Open'}
               </span>
             </div>
 
@@ -102,25 +103,25 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
                 Gender
               </span>
               <span className="font-bold text-slate-900 block">
-                {student.gender}
+                {student.gender} {student.gender === 'Female' ? '(Kumari)' : '(Kumar)'}
               </span>
             </div>
 
             <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
               <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
-                Admission Number
+                Date of Birth
               </span>
-              <span className="font-mono font-bold text-slate-900 block">
-                {student.admission_number || 'N/A'}
+              <span className="font-bold text-slate-900 block font-mono">
+                {student.date_of_birth} ({formatDateDisplay(student.date_of_birth)})
               </span>
             </div>
 
             <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
               <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
-                Admission Date
+                Place of Birth
               </span>
               <span className="font-bold text-slate-900 block">
-                {student.admission_date || 'N/A'}
+                {student.birth_place || 'Not Recorded'}
               </span>
             </div>
 

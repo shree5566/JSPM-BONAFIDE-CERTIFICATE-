@@ -61,7 +61,9 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
         cert.certificate_number.toLowerCase().includes(query) ||
         cert.student_name_snapshot.toLowerCase().includes(query) ||
         cert.gr_number_snapshot.toLowerCase().includes(query) ||
-        cert.parent_name_snapshot.toLowerCase().includes(query);
+        cert.parent_name_snapshot.toLowerCase().includes(query) ||
+        (cert.religion_snapshot && cert.religion_snapshot.toLowerCase().includes(query)) ||
+        (cert.caste_snapshot && cert.caste_snapshot.toLowerCase().includes(query));
 
       const matchesYear = !academicYearFilter || cert.academic_year === academicYearFilter;
       const matchesClass = !classFilter || cert.class_snapshot === classFilter;

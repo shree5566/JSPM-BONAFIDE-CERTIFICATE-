@@ -56,7 +56,9 @@ export const StudentsList: React.FC<StudentsListProps> = ({
         student.student_name.toLowerCase().includes(query) ||
         student.gr_number.toLowerCase().includes(query) ||
         student.parent_name.toLowerCase().includes(query) ||
-        (student.admission_number && student.admission_number.toLowerCase().includes(query));
+        (student.religion && student.religion.toLowerCase().includes(query)) ||
+        (student.caste && student.caste.toLowerCase().includes(query)) ||
+        (student.birth_place && student.birth_place.toLowerCase().includes(query));
 
       const matchesClass = !classFilter || student.class === classFilter;
       const matchesYear = !academicYearFilter || student.academic_year === academicYearFilter;
@@ -120,7 +122,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Name, GR No, Parent..."
+              placeholder="Search Name, GR No, Religion, Caste..."
               className="w-full pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition"
             />
           </div>
@@ -204,6 +206,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                 <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
                   <th className="py-3 px-4">GR Number</th>
                   <th className="py-3 px-4">Student & Parent Name</th>
+                  <th className="py-3 px-4">Religion & Caste</th>
                   <th className="py-3 px-4">Class & Div</th>
                   <th className="py-3 px-4">DOB</th>
                   <th className="py-3 px-4">Academic Year</th>
@@ -221,13 +224,17 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                       <div className="font-bold text-slate-900">{std.student_name}</div>
                       <div className="text-[11px] text-slate-500">Parent: {std.parent_name}</div>
                     </td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-medium text-slate-900">{std.religion || 'Hindu'}</div>
+                      <div className="text-[11px] text-slate-500">{std.caste || 'Open'}</div>
+                    </td>
                     <td className="py-3.5 px-4 font-semibold text-slate-800">
                       {std.class} ({std.division})
                     </td>
                     <td className="py-3.5 px-4 text-slate-600 font-mono">
                       {std.date_of_birth}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600 font-medium">
+                    <td className="py-3.5 px-4 text-slate-600 font-medium font-mono">
                       {std.academic_year}
                     </td>
                     <td className="py-3.5 px-4">
@@ -326,7 +333,11 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                 </div>
                 <div>
                   <span className="text-slate-400 font-semibold block text-[10px]">Academic Year</span>
-                  <span className="font-bold text-slate-800">{std.academic_year}</span>
+                  <span className="font-bold text-slate-800 font-mono">{std.academic_year}</span>
+                </div>
+                <div className="col-span-2 pt-1 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500">Religion & Caste:</span>
+                  <span className="font-semibold text-slate-900">{std.religion || 'Hindu'} ({std.caste || 'Open'})</span>
                 </div>
               </div>
 

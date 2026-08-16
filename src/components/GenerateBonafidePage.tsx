@@ -169,7 +169,9 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
         s.student_name.toLowerCase().includes(query) ||
         s.gr_number.toLowerCase().includes(query) ||
         s.parent_name.toLowerCase().includes(query) ||
-        (s.admission_number && s.admission_number.toLowerCase().includes(query))
+        (s.religion && s.religion.toLowerCase().includes(query)) ||
+        (s.caste && s.caste.toLowerCase().includes(query)) ||
+        (s.birth_place && s.birth_place.toLowerCase().includes(query))
     );
   }, [students, searchQuery]);
 
@@ -557,7 +559,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                     <div className="p-2.5 bg-white border border-slate-100 rounded-lg">
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Class & Div</span>
-                      <span className="font-bold text-slate-800">{selectedStudent.class} ({selectedStudent.division})</span>
+                      <span className="font-bold text-slate-800">Class {selectedStudent.class}, Div {selectedStudent.division}</span>
                     </div>
 
                     <div className="p-2.5 bg-white border border-slate-100 rounded-lg">
@@ -571,13 +573,13 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                     </div>
 
                     <div className="p-2.5 bg-white border border-slate-100 rounded-lg">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Admission No.</span>
-                      <span className="font-mono font-bold text-slate-800">{selectedStudent.admission_number || 'N/A'}</span>
+                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Religion & Caste</span>
+                      <span className="font-bold text-slate-800">{selectedStudent.religion || 'Hindu'} - {selectedStudent.caste || 'Open'}</span>
                     </div>
 
                     <div className="p-2.5 bg-white border border-slate-100 rounded-lg col-span-2">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Residential Address</span>
-                      <span className="text-slate-700 truncate block">{selectedStudent.address || 'Sarati, Indapur'}</span>
+                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Place of Birth</span>
+                      <span className="text-slate-700 font-medium truncate block">{selectedStudent.birth_place || 'Sarati, Tal - Indapur, Dist - Pune'}</span>
                     </div>
                   </div>
                 </div>

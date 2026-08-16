@@ -42,3 +42,31 @@ export const AVAILABLE_DIVISIONS = ['A', 'B', 'C', 'D'];
 
 export const ACADEMIC_YEARS = ['2026-27', '2027-28', '2028-29', '2029-30', '2030-31'];
 
+export const COMMON_RELIGIONS = [
+  'Hindu',
+  'Muslim',
+  'Jain',
+  'Buddhist',
+  'Christian',
+  'Sikh',
+  'Other',
+];
+
+export const COMMON_CASTES = [
+  'Maratha',
+  'Lingayat',
+  'Brahmin',
+  'Mali',
+  'Dhangar',
+  'Vanjari',
+  'Koli',
+  'SC',
+  'ST',
+  'OBC',
+  'NT',
+  'VJNT',
+  'SBC',
+  'Open',
+  'Other',
+];
+

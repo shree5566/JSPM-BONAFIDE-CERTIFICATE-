@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Student, Gender, StudentStatus } from '../types';
-import { AVAILABLE_CLASSES, AVAILABLE_DIVISIONS, ACADEMIC_YEARS } from '../lib/initialData';
-import { X, UserPlus, Save, AlertCircle, Sparkles } from 'lucide-react';
+import { AVAILABLE_CLASSES, AVAILABLE_DIVISIONS, ACADEMIC_YEARS, COMMON_RELIGIONS, COMMON_CASTES } from '../lib/initialData';
+import { X, UserPlus, Save, AlertCircle } from 'lucide-react';
 
 interface StudentFormModalProps {
   isOpen: boolean;
@@ -21,16 +21,17 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
   const [formData, setFormData] = useState<Omit<Student, 'id' | 'created_at' | 'updated_at'>>({
     student_name: '',
     parent_name: '',
+    religion: 'Hindu',
+    caste: 'Maratha',
     gr_number: '',
-    date_of_birth: '2012-01-01',
     gender: 'Male' as Gender,
+    date_of_birth: '2012-05-15',
+    birth_place: 'Sarati, Tal - Indapur, Dist - Pune',
     class: '8th',
     division: 'A',
     academic_year: currentAcademicYear || '2026-27',
-    admission_number: '',
-    admission_date: '2022-06-15',
-    address: 'At Post Sarati, Tal - Indapur, Dist - Pune 413103',
     status: 'Active' as StudentStatus,
+    address: 'At Post Sarati, Tal - Indapur, Dist - Pune 413103',
   });
 
   const [error, setError] = useState<string | null>(null);
@@ -39,33 +40,35 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
   useEffect(() => {
     if (studentToEdit) {
       setFormData({
-        student_name: studentToEdit.student_name,
-        parent_name: studentToEdit.parent_name,
-        gr_number: studentToEdit.gr_number,
-        date_of_birth: studentToEdit.date_of_birth,
-        gender: studentToEdit.gender,
-        class: studentToEdit.class,
-        division: studentToEdit.division,
-        academic_year: studentToEdit.academic_year,
-        admission_number: studentToEdit.admission_number,
-        admission_date: studentToEdit.admission_date,
-        address: studentToEdit.address,
-        status: studentToEdit.status,
+        student_name: studentToEdit.student_name || '',
+        parent_name: studentToEdit.parent_name || '',
+        religion: studentToEdit.religion || 'Hindu',
+        caste: studentToEdit.caste || 'Maratha',
+        gr_number: studentToEdit.gr_number || '',
+        gender: (studentToEdit.gender === 'Female' ? 'Female' : 'Male') as Gender,
+        date_of_birth: studentToEdit.date_of_birth || '2012-05-15',
+        birth_place: studentToEdit.birth_place || 'Sarati, Tal - Indapur, Dist - Pune',
+        class: studentToEdit.class || '8th',
+        division: studentToEdit.division || 'A',
+        academic_year: studentToEdit.academic_year || currentAcademicYear || '2026-27',
+        status: studentToEdit.status || 'Active',
+        address: studentToEdit.address || '',
       });
     } else {
       setFormData({
         student_name: '',
         parent_name: '',
-        gr_number: 'GR-' + Math.floor(1000 + Math.random() * 9000),
-        date_of_birth: '2012-05-15',
+        religion: 'Hindu',
+        caste: 'Maratha',
+        gr_number: '',
         gender: 'Male',
+        date_of_birth: '2012-05-15',
+        birth_place: 'Sarati, Tal - Indapur, Dist - Pune',
         class: '8th',
         division: 'A',
         academic_year: currentAcademicYear || '2026-27',
-        admission_number: 'ADM-' + new Date().getFullYear() + '-' + Math.floor(100 + Math.random() * 900),
-        admission_date: new Date().toISOString().split('T')[0],
-        address: 'Tal - Indapur, Dist - Pune 413103',
         status: 'Active',
+        address: 'At Post Sarati, Tal - Indapur, Dist - Pune 413103',
       });
     }
     setError(null);
@@ -77,23 +80,60 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    // Form Validations
+    // Required Field Validations
     if (!formData.student_name.trim()) {
       setError('Student Name is required.');
       return;
     }
     if (!formData.parent_name.trim()) {
-      setError("Father's/Mother's Name is required.");
+      setError("Father's / Mother's Name is required.");
+      return;
+    }
+    if (!formData.religion.trim()) {
+      setError('Religion is required.');
+      return;
+    }
+    if (!formData.caste.trim()) {
+      setError('Caste is required.');
       return;
     }
     if (!formData.gr_number.trim()) {
       setError('GR Number is required.');
       return;
     }
+    if (!formData.date_of_birth) {
+      setError('Date of Birth is required.');
+      return;
+    }
+    if (!formData.birth_place.trim()) {
+      setError('Place of Birth is required.');
+      return;
+    }
+    if (!formData.class) {
+      setError('Class is required.');
+      return;
+    }
+    if (!formData.division) {
+      setError('Division is required.');
+      return;
+    }
+    if (!formData.academic_year) {
+      setError('Academic Year is required.');
+      return;
+    }
 
     setLoading(true);
     try {
-      await onSave(formData);
+      await onSave({
+        ...formData,
+        student_name: formData.student_name.trim(),
+        parent_name: formData.parent_name.trim(),
+        religion: formData.religion.trim(),
+        caste: formData.caste.trim(),
+        gr_number: formData.gr_number.trim(),
+        birth_place: formData.birth_place.trim(),
+        address: formData.address?.trim() || '',
+      });
       onClose();
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -108,11 +148,11 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl overflow-hidden my-8">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden my-8">
         {/* Modal Header */}
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <UserPlus className="w-5 h-5 text-slate-300" />
+            <UserPlus className="w-5 h-5 text-amber-400" />
             <h3 className="font-bold text-base">
               {studentToEdit ? 'Edit Student Record' : 'Add New Student Record'}
             </h3>
@@ -126,8 +166,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
           </button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
           {error && (
             <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -135,19 +175,20 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
             </div>
           )}
 
+          {/* Standard 2-Column Responsive Form Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Student Name */}
+            {/* Student Full Name */}
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Student Name <span className="text-red-500">*</span>
+                Student Full Name <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
                 required
                 value={formData.student_name}
                 onChange={(e) => setFormData({ ...formData, student_name: e.target.value })}
-                placeholder="Full Name (e.g., Aarav Rahul Deshmukh)"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
+                placeholder="e.g. Aarav Rahul Deshmukh"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
               />
             </div>
 
@@ -161,9 +202,51 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 required
                 value={formData.parent_name}
                 onChange={(e) => setFormData({ ...formData, parent_name: e.target.value })}
-                placeholder="Parent Name (e.g., Rahul Vasant Deshmukh)"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
+                placeholder="e.g. Rahul Vasant Deshmukh"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
               />
+            </div>
+
+            {/* Religion */}
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                Religion <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                list="religions-list"
+                value={formData.religion}
+                onChange={(e) => setFormData({ ...formData, religion: e.target.value })}
+                placeholder="e.g. Hindu, Muslim, Jain, Buddhist"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
+              />
+              <datalist id="religions-list">
+                {COMMON_RELIGIONS.map((rel) => (
+                  <option key={rel} value={rel} />
+                ))}
+              </datalist>
+            </div>
+
+            {/* Caste */}
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                Caste <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                list="castes-list"
+                value={formData.caste}
+                onChange={(e) => setFormData({ ...formData, caste: e.target.value })}
+                placeholder="e.g. Maratha, Lingayat, SC, ST, OBC, Open"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
+              />
+              <datalist id="castes-list">
+                {COMMON_CASTES.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
             </div>
 
             {/* GR Number */}
@@ -176,26 +259,12 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 required
                 value={formData.gr_number}
                 onChange={(e) => setFormData({ ...formData, gr_number: e.target.value })}
-                placeholder="e.g. GR-1001"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none font-mono transition"
+                placeholder="e.g. 1042 or GR-1042"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none font-mono transition"
               />
               <span className="text-[10px] text-slate-500 mt-0.5 block">
-                Must be unique per student
+                Unique General Register index
               </span>
-            </div>
-
-            {/* Date of Birth */}
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Date of Birth <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="date"
-                required
-                value={formData.date_of_birth}
-                onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
-              />
             </div>
 
             {/* Gender */}
@@ -208,10 +277,38 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 onChange={(e) => setFormData({ ...formData, gender: e.target.value as Gender })}
                 className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition bg-white"
               >
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
+                <option value="Male">Male (Kumar / son of)</option>
+                <option value="Female">Female (Kumari / daughter of)</option>
               </select>
+            </div>
+
+            {/* Date of Birth */}
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                Date of Birth <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={formData.date_of_birth}
+                onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
+                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition bg-white"
+              />
+            </div>
+
+            {/* Place of Birth */}
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                Place of Birth <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.birth_place}
+                onChange={(e) => setFormData({ ...formData, birth_place: e.target.value })}
+                placeholder="e.g. Sarati, Tal - Indapur, Dist - Pune"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
+              />
             </div>
 
             {/* Class */}
@@ -268,37 +365,10 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
               </select>
             </div>
 
-            {/* Admission Number */}
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Admission Number
-              </label>
-              <input
-                type="text"
-                value={formData.admission_number}
-                onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
-                placeholder="e.g. ADM-2022-045"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none font-mono transition"
-              />
-            </div>
-
-            {/* Date of Admission */}
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Date of Admission
-              </label>
-              <input
-                type="date"
-                value={formData.admission_date}
-                onChange={(e) => setFormData({ ...formData, admission_date: e.target.value })}
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
-              />
-            </div>
-
             {/* Student Status */}
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Student Status <span className="text-red-500">*</span>
+                Record Status <span className="text-red-500">*</span>
               </label>
               <select
                 value={formData.status}
@@ -310,17 +380,17 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
               </select>
             </div>
 
-            {/* Address */}
+            {/* Address (Optional) */}
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Residential Address
+                Residential Address <span className="text-slate-400 font-normal text-[11px]">(Optional)</span>
               </label>
               <textarea
                 rows={2}
-                value={formData.address}
+                value={formData.address || ''}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                placeholder="At Post Sarati, Tal - Indapur, Dist - Pune"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
+                placeholder="At Post Sarati, Tal - Indapur, Dist - Pune 413103"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
               />
             </div>
           </div>

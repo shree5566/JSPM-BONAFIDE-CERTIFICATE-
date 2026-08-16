@@ -3,6 +3,43 @@ import html2canvas from 'html2canvas-pro';
 import { Certificate, SchoolSettings } from '../types';
 
 /**
+ * Dynamic Grammar Helper adapting title, relations, and pronouns based on gender
+ */
+export interface GenderGrammar {
+  title: string;
+  titleAbbr: string;
+  relation: string;
+  possessiveLower: string;
+  possessiveUpper: string;
+  subjectLower: string;
+  subjectUpper: string;
+}
+
+export function getGenderGrammar(gender?: string): GenderGrammar {
+  const g = (gender || 'Male').trim().toLowerCase();
+  if (g === 'female') {
+    return {
+      title: 'Kumari',
+      titleAbbr: 'Kum.',
+      relation: 'daughter of',
+      possessiveLower: 'her',
+      possessiveUpper: 'Her',
+      subjectLower: 'she',
+      subjectUpper: 'She',
+    };
+  }
+  return {
+    title: 'Kumar',
+    titleAbbr: 'Kum.',
+    relation: 'son of',
+    possessiveLower: 'his',
+    possessiveUpper: 'His',
+    subjectLower: 'he',
+    subjectUpper: 'He',
+  };
+}
+
+/**
  * Sanitizes a certificate number and student name for clean filenames
  * Example output: "Bonafide_BON_2026-27_001_RahulPatil.pdf"
  */
@@ -43,19 +80,83 @@ export function formatDateDisplay(dateStr: string): string {
   }
 }
 
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const TEENS = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+function convertTwoDigitNumberToWords(n: number): string {
+  if (n <= 0) return '';
+  if (n < 10) return ONES[n];
+  if (n < 20) return TEENS[n - 10];
+  const t = Math.floor(n / 10);
+  const o = n % 10;
+  return o ? `${TENS[t]}-${ONES[o]}` : TENS[t];
+}
+
+export function convertYearToWords(year: number): string {
+  if (year >= 1900 && year < 2000) {
+    const rem = year - 1900;
+    if (rem === 0) return 'Nineteen Hundred';
+    if (rem < 10) return `Nineteen Hundred ${ONES[rem]}`;
+    return `Nineteen ${convertTwoDigitNumberToWords(rem)}`;
+  }
+  if (year === 2000) return 'Two Thousand';
+  if (year > 2000 && year < 2100) {
+    const rem = year - 2000;
+    if (rem < 10) return `Two Thousand ${ONES[rem]}`;
+    if (rem < 20) return `Two Thousand ${TEENS[rem - 10]}`;
+    return `Two Thousand ${convertTwoDigitNumberToWords(rem)}`;
+  }
+  if (year >= 1000 && year < 10000) {
+    const thousands = Math.floor(year / 1000);
+    const hundreds = Math.floor((year % 1000) / 100);
+    const rem = year % 100;
+    let res = `${ONES[thousands]} Thousand`;
+    if (hundreds > 0) res += ` ${ONES[hundreds]} Hundred`;
+    if (rem > 0) res += ` ${convertTwoDigitNumberToWords(rem)}`;
+    return res;
+  }
+  return `${year}`;
+}
+
 /**
  * Converts date string into words for official register clarity
- * Example: 2012-05-14 -> "Fourteenth May Two Thousand Twelve"
+ * Examples:
+ * - "1984-06-23" or "23/06/1984" -> "Twenty-Third June Nineteen Eighty-Four"
+ * - "2012-05-15" -> "Fifteenth May Two Thousand Twelve"
  */
 export function formatDateInWords(dateStr: string): string {
   if (!dateStr) return '';
   try {
-    const parts = dateStr.split('-');
-    if (parts.length !== 3) return '';
-    const [yearStr, monthStr, dayStr] = parts;
-    const day = parseInt(dayStr, 10);
-    const month = parseInt(monthStr, 10);
-    const year = parseInt(yearStr, 10);
+    let day = 0;
+    let month = 0;
+    let year = 0;
+
+    if (dateStr.includes('/')) {
+      const parts = dateStr.split('/');
+      if (parts.length === 3) {
+        day = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10);
+        year = parseInt(parts[2], 10);
+      }
+    } else if (dateStr.includes('-')) {
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        if (parts[0].length === 4) {
+          year = parseInt(parts[0], 10);
+          month = parseInt(parts[1], 10);
+          day = parseInt(parts[2], 10);
+        } else {
+          day = parseInt(parts[0], 10);
+          month = parseInt(parts[1], 10);
+          year = parseInt(parts[2], 10);
+        }
+      }
+    }
+
+    if (!day || !month || !year || isNaN(day) || isNaN(month) || isNaN(year)) {
+      return '';
+    }
 
     const ordinals = [
       '', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth',
@@ -68,31 +169,14 @@ export function formatDateInWords(dateStr: string): string {
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
 
-    const yearWords = convertNumberToWords(year);
     const dayWord = ordinals[day] || `${day}`;
     const monthWord = months[month] || `${month}`;
+    const yearWords = convertYearToWords(year);
 
     return `${dayWord} ${monthWord} ${yearWords}`;
   } catch {
     return '';
   }
-}
-
-function convertNumberToWords(num: number): string {
-  if (num === 2000) return 'Two Thousand';
-  if (num > 2000 && num < 2100) {
-    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-    const teens = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-
-    const rem = num - 2000;
-    if (rem < 10) return `Two Thousand ${ones[rem]}`;
-    if (rem < 20) return `Two Thousand ${teens[rem - 10]}`;
-    const tenDigit = Math.floor(rem / 10);
-    const oneDigit = rem % 10;
-    return `Two Thousand ${tens[tenDigit]}${oneDigit ? ' ' + ones[oneDigit] : ''}`;
-  }
-  return `${num}`;
 }
 
 /**
@@ -143,6 +227,18 @@ export async function downloadCertificatePdf(
   const watermarkEl = clone.querySelector('#certificate-watermark-container');
   if (watermarkEl && watermarkEl.getAttribute('data-show-in-pdf') === 'false') {
     (watermarkEl as HTMLElement).style.display = 'none';
+  }
+
+  // Ensure ample vertical Y-offset gap before and after the BONAFIDE CERTIFICATE title banner in the PDF output
+  const titleSpan = Array.from(clone.querySelectorAll('span')).find(
+    (el) => el.textContent?.trim() === 'BONAFIDE CERTIFICATE'
+  );
+  if (titleSpan) {
+    const bannerWrapper = titleSpan.closest('div.text-center') as HTMLElement | null;
+    if (bannerWrapper) {
+      bannerWrapper.style.marginTop = '24px';
+      bannerWrapper.style.marginBottom = '24px';
+    }
   }
 
   stagingContainer.appendChild(clone);
