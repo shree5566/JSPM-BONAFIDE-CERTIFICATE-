@@ -49,7 +49,11 @@ export const CertificateViewModal: React.FC<CertificateViewModalProps> = ({
     try {
       const element = document.getElementById('modal-certificate-preview');
       if (element) {
-        await downloadCertificatePdf(element, certificate);
+        await downloadCertificatePdf(
+          element,
+          certificate,
+          settings.certificate_settings || settings.customizer
+        );
       }
     } catch (err) {
       console.error('PDF download error:', err);
@@ -132,6 +136,7 @@ export const CertificateViewModal: React.FC<CertificateViewModalProps> = ({
                 id="modal-certificate-preview"
                 certificate={certificate}
                 settings={settings}
+                customizer={settings.certificate_settings || settings.customizer}
                 className="shadow-lg"
               />
             </div>

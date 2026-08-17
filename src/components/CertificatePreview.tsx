@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
-import { Certificate, SchoolSettings } from '../types';
+import { Certificate, CertificateSettings, SchoolSettings } from '../types';
 import { School, AlertCircle } from 'lucide-react';
-import { formatDateDisplay, formatDateInWords, getGenderGrammar } from '../lib/pdfUtils';
+import { formatDateDisplay, formatDateInWords, getGenderGrammar, resolveCertificateSettings } from '../lib/pdfUtils';
 
 interface CertificatePreviewProps {
   certificate: Certificate;
   settings: SchoolSettings;
+  customizer?: CertificateSettings;
   className?: string;
   id?: string;
   isPrintVersion?: boolean;
@@ -15,10 +16,14 @@ interface CertificatePreviewProps {
 export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
   certificate,
   settings,
+  customizer,
   className = '',
   id = 'certificate-sheet',
   isPrintVersion = false,
 }) => {
+  // Resolve active customizer settings
+  const activeCustomizer = resolveCertificateSettings(settings, customizer);
+
   // Dynamic Grammar Helper
   const grammar = getGenderGrammar(certificate.gender_snapshot);
 
@@ -32,10 +37,29 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
   // Religion and caste text
   const religion = certificate.religion_snapshot || 'Hindu';
   const caste = certificate.caste_snapshot || 'Open';
-  const birthPlace = certificate.birth_place_snapshot || settings.address || 'Sarati, Tal - Indapur, Dist - Pune';
+  const birthPlace = certificate.birth_place_snapshot || activeCustomizer.address || settings.address || 'Sarati, Tal - Indapur, Dist - Pune';
 
   // Division text helper: ensure clean display
   const divisionClean = certificate.division_snapshot ? certificate.division_snapshot.replace(/^Division\s+/i, '') : 'A';
+
+  // Signatory logic: Designation + Department (Principal's name is optional)
+  const principalName = (
+    activeCustomizer?.principalName ??
+    settings.principal_name ??
+    settings.principalName ??
+    ''
+  ).trim();
+
+  const designation = (
+    activeCustomizer?.designation ||
+    settings.designation ||
+    'PRINCIPAL / HEAD MASTER'
+  ).toUpperCase();
+
+  const departmentFullName =
+    settings.department_name ||
+    settings.school_name ||
+    'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati';
 
   // Watermark configurations
   const isWatermarkEnabled = settings.watermark_enabled !== false;
@@ -160,12 +184,24 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
                   <img
                     src={settings.logo_url}
                     alt="School Logo"
-                    className="w-16 h-16 sm:w-20 sm:h-20 md:w-22 md:h-22 max-h-22 max-w-[110px] object-contain"
+                    className="object-contain"
+                    style={{
+                      width: `${activeCustomizer.logoSize}mm`,
+                      height: `${activeCustomizer.logoSize}mm`,
+                      maxWidth: `${activeCustomizer.logoSize}mm`,
+                      maxHeight: `${activeCustomizer.logoSize}mm`,
+                    }}
                     referrerPolicy="no-referrer"
                     crossOrigin="anonymous"
                   />
                 ) : (
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-slate-950 text-amber-400 flex items-center justify-center border-2 border-amber-500 shadow-xs">
+                  <div
+                    className="rounded-full bg-slate-950 text-amber-400 flex items-center justify-center border-2 border-amber-500 shadow-xs"
+                    style={{
+                      width: `${activeCustomizer.logoSize}mm`,
+                      height: `${activeCustomizer.logoSize}mm`,
+                    }}
+                  >
                     <School className="w-8 h-8 sm:w-10 sm:h-10" />
                   </div>
                 )}
@@ -175,12 +211,23 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
                 Jijamata Shikshan Prasarak Mandal's
               </p>
 
-              <h1 className="text-sm sm:text-lg md:text-xl font-bold uppercase tracking-tight text-slate-950 font-serif-cert leading-snug max-w-[95%] mx-auto font-cinzel">
+              <h1
+                className="font-bold uppercase tracking-tight text-slate-950 font-serif-cert leading-snug max-w-[95%] mx-auto font-cinzel"
+                style={{
+                  fontSize: `${activeCustomizer.headerFontSize}pt`,
+                }}
+              >
                 {settings.school_name || 'JIJAMATA MADHYAMIK VA UCHHA MADHYAMIK VIDYALAYA, SARATI'}
               </h1>
 
-              <p className="text-[10px] sm:text-xs text-slate-600 font-sans font-medium tracking-wide">
-                {settings.address || 'Tal - Indapur, Dist - Pune 413103'}
+              <p
+                data-cert-address="true"
+                className="text-slate-600 font-sans font-medium tracking-wide"
+                style={{
+                  fontSize: `${activeCustomizer.addressFontSize ?? 10}pt`,
+                }}
+              >
+                {activeCustomizer.address || settings.address || 'Tal - Indapur, Dist - Pune 413103'}
               </p>
             </div>
 
@@ -188,7 +235,13 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
             <div className="border-t border-slate-900 my-2 sm:my-3" />
 
             {/* Certificate Title Banner */}
-            <div className="text-center my-6 sm:my-8">
+            <div
+              className="text-center"
+              style={{
+                marginTop: `${activeCustomizer.bannerSpacing}mm`,
+                marginBottom: `${activeCustomizer.bannerSpacing}mm`,
+              }}
+            >
               <div className="inline-block relative">
                 <span className="bg-slate-950 text-white font-sans font-black text-xs sm:text-sm tracking-[0.18em] sm:tracking-[0.22em] uppercase px-6 sm:px-10 py-1 sm:py-1.5 rounded-none shadow-xs border-b-2 border-amber-500 whitespace-nowrap">
                   BONAFIDE CERTIFICATE
@@ -213,7 +266,14 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
             </div>
 
             {/* Certificate Body Paragraphs - Standard 3-Paragraph Layout */}
-            <div className="text-justify text-xs sm:text-[14px] md:text-[15px] leading-[2.0] sm:leading-[2.2] text-slate-900 font-serif-cert space-y-4 sm:space-y-5 px-0.5 pt-3 sm:pt-5">
+            <div
+              data-cert-body="true"
+              className="text-justify text-slate-900 font-serif-cert space-y-4 sm:space-y-5 px-0.5 pt-3 sm:pt-5"
+              style={{
+                fontSize: `${activeCustomizer.bodyFontSize}pt`,
+                lineHeight: activeCustomizer.bodyLineHeight,
+              }}
+            >
               {/* Paragraph 1 */}
               <p className="indent-6 sm:indent-10">
                 This is to certify that{' '}
@@ -271,7 +331,13 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
           <div className="pt-6 sm:pt-8 flex items-end justify-between text-xs sm:text-sm font-sans relative z-10">
             {/* Left Offline Verification QR Code Block */}
             <div className="text-center space-y-1 min-w-[100px] sm:min-w-[120px]">
-              <div className="w-18 h-18 sm:w-22 sm:h-22 p-1 bg-white border border-slate-300 rounded-md shadow-2xs mx-auto flex items-center justify-center">
+              <div
+                className="p-1 bg-white border border-slate-300 rounded-md shadow-2xs mx-auto flex items-center justify-center"
+                style={{
+                  width: `${activeCustomizer.qrCodeSize}mm`,
+                  height: `${activeCustomizer.qrCodeSize}mm`,
+                }}
+              >
                 {qrCodeDataUrl ? (
                   <img
                     src={qrCodeDataUrl}
@@ -292,32 +358,52 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
               </div>
             </div>
 
-            {/* Right Principal / Head Master Signature Line */}
-            <div className="text-center space-y-0.5 min-w-[180px] sm:min-w-[220px]">
-              <div className="h-12 sm:h-15 flex items-end justify-center mb-1">
+            {/* Right Signature Block */}
+            <div className="text-center min-w-[200px] sm:min-w-[240px] max-w-[280px] ml-auto flex flex-col items-center">
+              {/* Centered Signature / Line with ample vertical room */}
+              <div className="h-14 sm:h-16 flex items-end justify-center mb-2 w-full">
                 {settings.signature_url ? (
                   <img
                     src={settings.signature_url}
-                    alt="Principal Signature"
-                    className="max-h-12 sm:max-h-15 object-contain"
+                    alt="Authorized Signature"
+                    className="max-h-12 sm:max-h-14 object-contain"
                     referrerPolicy="no-referrer"
                     crossOrigin="anonymous"
                   />
                 ) : (
-                  <div className="w-36 border-b border-slate-700 pb-1 text-[10px] text-slate-400 italic">
-                    [Principal Signature]
+                  <div className="w-44 border-b border-slate-700 pb-1 text-[10px] text-slate-400 italic text-center">
+                    [Authorized Signature]
                   </div>
                 )}
               </div>
-              <p className="font-bold text-slate-950 text-xs sm:text-[13px]">
-                {settings.principal_name || 'Shri. S. R. Patil (Headmaster)'}
-              </p>
-              <p className="text-[10px] sm:text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                Principal / Head Master
-              </p>
-              <p className="text-[9px] sm:text-[10px] text-slate-500 max-w-[210px] mx-auto leading-tight">
-                {settings.school_name || 'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati'}
-              </p>
+
+              {/* Text Block */}
+              <div className="space-y-0.5 text-center w-full">
+                {/* 1. Principal / Signatory Name (rendered only if provided) */}
+                {principalName ? (
+                  <p className="font-bold text-slate-950 text-xs sm:text-[13px] leading-tight mb-0.5">
+                    {principalName}
+                  </p>
+                ) : null}
+
+                {/* 2. Designation: 10pt bold, uppercase */}
+                <p
+                  data-cert-designation="true"
+                  className="font-bold text-slate-900 uppercase tracking-wider leading-tight"
+                  style={{ fontSize: '10pt' }}
+                >
+                  {designation}
+                </p>
+
+                {/* 3. Department Full Name: 9pt regular text */}
+                <p
+                  data-cert-department="true"
+                  className="text-slate-600 font-normal leading-snug mt-0.5 max-w-[240px] mx-auto"
+                  style={{ fontSize: '9pt' }}
+                >
+                  {departmentFullName}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -343,3 +429,4 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
     </div>
   );
 };
+

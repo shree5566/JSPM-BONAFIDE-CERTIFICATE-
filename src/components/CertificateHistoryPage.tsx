@@ -109,7 +109,11 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
       try {
         const el = document.getElementById(`history-cert-render-${cert.id}`);
         if (el) {
-          await downloadCertificatePdf(el, cert);
+          await downloadCertificatePdf(
+            el,
+            cert,
+            settings.certificate_settings || settings.customizer
+          );
         }
       } catch (err) {
         console.error('Error generating PDF:', err);
@@ -129,6 +133,7 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
             id={`history-cert-render-${directDownloadCert.id}`}
             certificate={directDownloadCert}
             settings={settings}
+            customizer={settings.certificate_settings || settings.customizer}
             className="w-[780px]"
           />
         </div>

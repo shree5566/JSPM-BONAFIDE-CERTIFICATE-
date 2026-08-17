@@ -1,4 +1,4 @@
-import { SchoolSettings, Student } from '../types';
+import { CertificateSettings, DEFAULT_CERTIFICATE_SETTINGS, SchoolSettings, Student } from '../types';
 import { DEFAULT_LOGO_DATA_URL } from './defaultLogo';
 
 export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
@@ -7,7 +7,10 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   address: 'Tal - Indapur, Dist - Pune 413103',
   certificate_prefix: 'BON',
   academic_year: '2026-27',
-  principal_name: 'Shri. S. R. Patil (Headmaster)',
+  principal_name: '',
+  principalName: '',
+  designation: 'PRINCIPAL / HEAD MASTER',
+  department_name: 'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati',
   logo_url: DEFAULT_LOGO_DATA_URL,
   signature_url: 'https://images.unsplash.com/photo-1600132806370-bf17e65e942f?w=200&auto=format&fit=crop&q=80',
   watermark_enabled: true,
@@ -17,6 +20,8 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   watermark_rotation: 0,
   watermark_show_in_pdf: true,
   watermark_show_in_print: true,
+  certificate_settings: DEFAULT_CERTIFICATE_SETTINGS,
+  customizer: DEFAULT_CERTIFICATE_SETTINGS,
   updated_at: new Date().toISOString(),
 };
 

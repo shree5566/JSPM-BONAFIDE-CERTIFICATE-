@@ -1,6 +1,29 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas-pro';
-import { Certificate, SchoolSettings } from '../types';
+import { Certificate, CertificateSettings, DEFAULT_CERTIFICATE_SETTINGS, SchoolSettings } from '../types';
+
+/**
+ * Resolves active Certificate Customizer layout settings from SchoolSettings or custom overrides
+ */
+export function resolveCertificateSettings(
+  settings?: SchoolSettings,
+  overrideCustomizer?: CertificateSettings
+): CertificateSettings {
+  const source = overrideCustomizer || settings?.certificate_settings || settings?.customizer;
+  return {
+    address: source?.address?.trim() ? source.address : (settings?.address || DEFAULT_CERTIFICATE_SETTINGS.address),
+    addressFontSize: typeof source?.addressFontSize === 'number' ? source.addressFontSize : DEFAULT_CERTIFICATE_SETTINGS.addressFontSize,
+    logoSize: typeof source?.logoSize === 'number' ? source.logoSize : DEFAULT_CERTIFICATE_SETTINGS.logoSize,
+    headerFontSize: typeof source?.headerFontSize === 'number' ? source.headerFontSize : DEFAULT_CERTIFICATE_SETTINGS.headerFontSize,
+    bannerSpacing: typeof source?.bannerSpacing === 'number' ? source.bannerSpacing : DEFAULT_CERTIFICATE_SETTINGS.bannerSpacing,
+    bodyFontSize: typeof source?.bodyFontSize === 'number' ? source.bodyFontSize : DEFAULT_CERTIFICATE_SETTINGS.bodyFontSize,
+    bodyLineHeight: typeof source?.bodyLineHeight === 'number' ? source.bodyLineHeight : DEFAULT_CERTIFICATE_SETTINGS.bodyLineHeight,
+    qrCodeSize: typeof source?.qrCodeSize === 'number' ? source.qrCodeSize : DEFAULT_CERTIFICATE_SETTINGS.qrCodeSize,
+    principalName: source?.principalName !== undefined ? source.principalName : (settings?.principal_name || settings?.principalName || ''),
+    designation: source?.designation || settings?.designation || DEFAULT_CERTIFICATE_SETTINGS.designation,
+    department_name: source?.department_name || settings?.department_name || '',
+  };
+}
 
 /**
  * Dynamic Grammar Helper adapting title, relations, and pronouns based on gender
@@ -184,7 +207,8 @@ export function formatDateInWords(dateStr: string): string {
  */
 export async function downloadCertificatePdf(
   element: HTMLElement,
-  certificate: Certificate
+  certificate: Certificate,
+  customizer?: CertificateSettings
 ): Promise<void> {
   const fileName = getCertificatePdfFileName(certificate);
 
@@ -223,6 +247,65 @@ export async function downloadCertificatePdf(
   clone.style.padding = '28px 36px';
   clone.style.transform = 'none';
 
+  // Apply customizer dynamic layout overrides if provided
+  if (customizer) {
+    // 1. Logo size
+    const logoImg = clone.querySelector('img[alt="School Logo"]') as HTMLImageElement | null;
+    if (logoImg && typeof customizer.logoSize === 'number') {
+      logoImg.style.width = `${customizer.logoSize}mm`;
+      logoImg.style.height = `${customizer.logoSize}mm`;
+      logoImg.style.maxWidth = `${customizer.logoSize}mm`;
+      logoImg.style.maxHeight = `${customizer.logoSize}mm`;
+    }
+
+    // 2. School Header Font Size & Department/School Address Font Size
+    const headerTitle = clone.querySelector('h1') as HTMLElement | null;
+    if (headerTitle && typeof customizer.headerFontSize === 'number') {
+      headerTitle.style.fontSize = `${customizer.headerFontSize}pt`;
+    }
+
+    const addressEl = clone.querySelector('p[data-cert-address="true"]') as HTMLElement | null;
+    if (addressEl && typeof customizer.addressFontSize === 'number') {
+      addressEl.style.fontSize = `${customizer.addressFontSize}pt`;
+    }
+
+    // 3. Body paragraphs Font Size & Line Height
+    const bodyContainer = clone.querySelector('div.font-serif-cert.space-y-4, div.font-serif-cert.space-y-5, div[data-cert-body="true"]') as HTMLElement | null;
+    if (bodyContainer) {
+      if (typeof customizer.bodyFontSize === 'number') {
+        bodyContainer.style.fontSize = `${customizer.bodyFontSize}pt`;
+      }
+      if (typeof customizer.bodyLineHeight === 'number') {
+        bodyContainer.style.lineHeight = `${customizer.bodyLineHeight}`;
+      }
+    }
+
+    // 4. QR Code Size
+    const qrImg = clone.querySelector('img[alt="Official Verification QR Code"]') as HTMLImageElement | null;
+    if (qrImg && typeof customizer.qrCodeSize === 'number') {
+      const qrWrapper = qrImg.parentElement as HTMLElement | null;
+      if (qrWrapper) {
+        qrWrapper.style.width = `${customizer.qrCodeSize}mm`;
+        qrWrapper.style.height = `${customizer.qrCodeSize}mm`;
+      }
+    }
+
+    // 5. Signature Footer Typography (Designation 10pt bold uppercase, Department 9pt regular)
+    const designationEl = clone.querySelector('p[data-cert-designation="true"]') as HTMLElement | null;
+    if (designationEl) {
+      designationEl.style.fontSize = '10pt';
+      designationEl.style.fontWeight = 'bold';
+      designationEl.style.textTransform = 'uppercase';
+      designationEl.style.letterSpacing = '0.05em';
+    }
+
+    const deptEl = clone.querySelector('p[data-cert-department="true"]') as HTMLElement | null;
+    if (deptEl) {
+      deptEl.style.fontSize = '9pt';
+      deptEl.style.fontWeight = 'normal';
+    }
+  }
+
   // Check if watermark should be hidden in PDF
   const watermarkEl = clone.querySelector('#certificate-watermark-container');
   if (watermarkEl && watermarkEl.getAttribute('data-show-in-pdf') === 'false') {
@@ -236,8 +319,11 @@ export async function downloadCertificatePdf(
   if (titleSpan) {
     const bannerWrapper = titleSpan.closest('div.text-center') as HTMLElement | null;
     if (bannerWrapper) {
-      bannerWrapper.style.marginTop = '24px';
-      bannerWrapper.style.marginBottom = '24px';
+      const spacingMm = customizer && typeof customizer.bannerSpacing === 'number'
+        ? customizer.bannerSpacing
+        : 10;
+      bannerWrapper.style.marginTop = `${spacingMm}mm`;
+      bannerWrapper.style.marginBottom = `${spacingMm}mm`;
     }
   }
 

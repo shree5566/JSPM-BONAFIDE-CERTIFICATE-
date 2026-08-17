@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { SchoolSettings, User } from '../types';
+import { CertificateSettings, SchoolSettings, User } from '../types';
 import { firebaseDbService } from '../lib/firebase';
 import { compressAndResizeImage } from '../lib/imageUtils';
 import { DEFAULT_LOGO_DATA_URL } from '../lib/defaultLogo';
 import { useAuth } from '../context/AuthContext';
+import { CertificateCustomizerPanel } from './CertificateCustomizerPanel';
 import {
   Settings as SettingsIcon,
   School,
@@ -30,6 +31,7 @@ import {
   XCircle,
   RefreshCw,
   Lock,
+  Sparkles,
 } from 'lucide-react';
 
 interface SettingsPageProps {
@@ -54,7 +56,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [compressingLogo, setCompressingLogo] = useState(false);
   const [compressingSig, setCompressingSig] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<'general' | 'users' | 'security'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'customizer' | 'users' | 'security'>('general');
 
   // User Management State
   const [usersList, setUsersList] = useState<User[]>([]);
@@ -420,11 +422,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
 
         {/* Tabs */}
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
+        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('general')}
-            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
               activeTab === 'general'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -435,8 +437,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('customizer')}
+            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
+              activeTab === 'customizer'
+                ? 'bg-white text-amber-700 shadow-xs font-bold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5 text-amber-600" />
+            <span>Certificate Customizer</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('users')}
-            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
               activeTab === 'users'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -448,7 +462,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('security')}
-            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
               activeTab === 'security'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -546,18 +560,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 />
               </div>
 
-              {/* Principal Name */}
+              {/* Principal / Signatory Name (Optional) */}
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                  Principal / Head Master Name
+                  Principal / Signatory Name (Optional)
                 </label>
                 <input
                   type="text"
-                  value={formData.principal_name}
+                  value={formData.principal_name || ''}
                   onChange={(e) => setFormData({ ...formData, principal_name: e.target.value })}
-                  placeholder="Shri. S. R. Patil (Headmaster)"
+                  placeholder="e.g. Shri. S. R. Patil (Leave blank for Designation + Department format)"
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 text-sm outline-none transition"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Optional. If omitted or blank, the certificate signature footer will cleanly render the standard <strong>Designation + Department</strong> layout.
+                </p>
+              </div>
+
+              {/* Signatory Designation */}
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                  Signatory Designation
+                </label>
+                <input
+                  type="text"
+                  value={formData.designation || 'PRINCIPAL / HEAD MASTER'}
+                  onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+                  placeholder="PRINCIPAL / HEAD MASTER"
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 text-sm outline-none uppercase font-semibold transition"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Rendered in 10pt bold uppercase text directly underneath the signature line.
+                </p>
               </div>
             </div>
           </div>
@@ -1007,7 +1041,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </form>
       )}
 
-      {/* Tab 2: User Management (Admin Only RBAC) */}
+      {/* Tab 2: Certificate Customizer & Live Typography Controls */}
+      {activeTab === 'customizer' && (
+        <CertificateCustomizerPanel
+          settings={formData}
+          onSaveSettings={async (updatedSettings) => {
+            setSaving(true);
+            try {
+              await firebaseDbService.saveSettings(updatedSettings);
+              setFormData(updatedSettings);
+              onSettingsSaved(updatedSettings);
+              setMessage({
+                type: 'success',
+                text: 'Certificate Customizer settings saved successfully!',
+              });
+            } catch (err) {
+              console.error('Error saving customizer settings:', err);
+              setMessage({
+                type: 'error',
+                text: 'Failed to save certificate layout settings.',
+              });
+            } finally {
+              setSaving(false);
+            }
+          }}
+        />
+      )}
+
+      {/* Tab 3: User Management (Admin Only RBAC) */}
       {activeTab === 'users' && (
         <div className="space-y-6">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">

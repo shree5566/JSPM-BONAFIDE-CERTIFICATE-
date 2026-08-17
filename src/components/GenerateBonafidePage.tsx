@@ -264,7 +264,11 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
     try {
       const element = document.getElementById('generated-cert-preview');
       if (element) {
-        await downloadCertificatePdf(element, generatedCertificate);
+        await downloadCertificatePdf(
+          element,
+          generatedCertificate,
+          settings.certificate_settings || settings.customizer
+        );
       }
     } catch (err) {
       console.error('PDF download error:', err);
@@ -367,6 +371,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
               id="generated-cert-preview"
               certificate={generatedCertificate}
               settings={settings}
+              customizer={settings.certificate_settings || settings.customizer}
             />
           </div>
         </div>

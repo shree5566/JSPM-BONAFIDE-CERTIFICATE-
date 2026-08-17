@@ -23,13 +23,43 @@ export interface Student {
   updated_at: string;
 }
 
+export interface CertificateSettings {
+  address: string;
+  addressFontSize?: number; // Range: 8pt to 14pt, Default: 10pt
+  logoSize: number; // Range: 16mm to 32mm, Default: 24mm
+  headerFontSize: number; // Range: 12pt to 18pt, Default: 15pt
+  bannerSpacing: number; // Range: 4mm to 16mm, Default: 10mm
+  bodyFontSize: number; // Range: 10pt to 14pt, Default: 12pt
+  bodyLineHeight: number; // Range: 1.3 to 2.2, Default: 1.7
+  qrCodeSize: number; // Range: 20mm to 30mm, Default: 25mm
+  principalName?: string; // Optional Signatory / Principal Name
+  designation?: string; // e.g. "PRINCIPAL", "HEAD MASTER / HEAD MISTRESS"
+  department_name?: string; // e.g. Department / School full name
+}
+
+export const DEFAULT_CERTIFICATE_SETTINGS: CertificateSettings = {
+  address: 'Tal - Indapur, Dist - Pune 413103',
+  addressFontSize: 10,
+  logoSize: 24,
+  headerFontSize: 15,
+  bannerSpacing: 10,
+  bodyFontSize: 12,
+  bodyLineHeight: 1.7,
+  qrCodeSize: 25,
+  principalName: '',
+  designation: 'PRINCIPAL / HEAD MASTER',
+};
+
 export interface SchoolSettings {
   id: string;
   school_name: string;
   address: string;
   certificate_prefix: string;
   academic_year: string;
-  principal_name: string;
+  principal_name?: string; // Optional
+  principalName?: string; // Optional alias
+  designation?: string;
+  department_name?: string;
   logo_url: string;
   signature_url: string;
   // Watermark Settings
@@ -40,6 +70,9 @@ export interface SchoolSettings {
   watermark_rotation?: number; // degrees, default 0
   watermark_show_in_pdf?: boolean;
   watermark_show_in_print?: boolean;
+  // Certificate Customizer Layout & Typography Settings
+  certificate_settings?: CertificateSettings;
+  customizer?: CertificateSettings;
   updated_at: string;
 }
 
