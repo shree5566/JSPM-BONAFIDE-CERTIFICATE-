@@ -49,7 +49,7 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
               </span>
               <h4 className="text-lg font-bold text-slate-900">{student.student_name}</h4>
               <p className="text-xs text-slate-600 font-medium">
-                Parent: <strong className="text-slate-800">{student.parent_name}</strong>
+                Class <strong className="text-slate-900">{student.class} ({student.division})</strong> • Academic Year: <strong className="text-slate-900 font-mono">{student.academic_year}</strong>
               </p>
             </div>
 
@@ -122,15 +122,6 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
               </span>
               <span className="font-bold text-slate-900 block">
                 {student.birth_place || 'Not Recorded'}
-              </span>
-            </div>
-
-            <div className="col-span-2 p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
-              <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
-                Residential Address
-              </span>
-              <span className="font-medium text-slate-800 block leading-relaxed">
-                {student.address || 'Not Provided'}
               </span>
             </div>
           </div>

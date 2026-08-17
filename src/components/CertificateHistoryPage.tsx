@@ -61,7 +61,7 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
         cert.certificate_number.toLowerCase().includes(query) ||
         cert.student_name_snapshot.toLowerCase().includes(query) ||
         cert.gr_number_snapshot.toLowerCase().includes(query) ||
-        cert.parent_name_snapshot.toLowerCase().includes(query) ||
+        (cert.parent_name_snapshot && cert.parent_name_snapshot.toLowerCase().includes(query)) ||
         (cert.religion_snapshot && cert.religion_snapshot.toLowerCase().includes(query)) ||
         (cert.caste_snapshot && cert.caste_snapshot.toLowerCase().includes(query));
 
@@ -274,7 +274,7 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
                   <th className="py-3 px-4">Certificate No.</th>
-                  <th className="py-3 px-4">Student & Parent</th>
+                  <th className="py-3 px-4">Student Name</th>
                   <th className="py-3 px-4">GR Number</th>
                   <th className="py-3 px-4">Class</th>
                   <th className="py-3 px-4">Academic Year</th>
@@ -301,7 +301,7 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">{cert.student_name_snapshot}</div>
                         <div className="text-[11px] text-slate-500">
-                          Parent: {cert.parent_name_snapshot}
+                          {cert.religion_snapshot || 'Hindu'} - {cert.caste_snapshot || 'Open'}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">

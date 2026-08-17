@@ -220,10 +220,6 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
                 <strong className="font-bold text-slate-950">
                   {certificate.student_name_snapshot}
                 </strong>
-                , {grammar.relation}{' '}
-                <strong className="font-bold text-slate-950">
-                  {certificate.parent_name_snapshot}
-                </strong>
                 , bearing General Register (G.R.) No.{' '}
                 <strong className="font-mono font-bold text-slate-950">
                   {certificate.gr_number_snapshot}

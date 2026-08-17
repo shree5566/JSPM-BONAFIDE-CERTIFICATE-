@@ -168,7 +168,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
       (s) =>
         s.student_name.toLowerCase().includes(query) ||
         s.gr_number.toLowerCase().includes(query) ||
-        s.parent_name.toLowerCase().includes(query) ||
+        (s.parent_name && s.parent_name.toLowerCase().includes(query)) ||
         (s.religion && s.religion.toLowerCase().includes(query)) ||
         (s.caste && s.caste.toLowerCase().includes(query)) ||
         (s.birth_place && s.birth_place.toLowerCase().includes(query))
@@ -481,7 +481,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                             isSelected ? 'text-slate-300' : 'text-slate-500'
                           }`}
                         >
-                          Class: {std.class} ({std.division}) • Parent: {std.parent_name}
+                          Class: {std.class} ({std.division}) • {std.religion || 'Hindu'} - {std.caste || 'Open'}
                         </p>
                       </div>
 
@@ -540,7 +540,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                         {selectedStudent.student_name}
                       </h4>
                       <p className="text-xs text-slate-600 font-medium">
-                        Parent/Guardian: <strong className="text-slate-900">{selectedStudent.parent_name}</strong>
+                        Class: <strong className="text-slate-900">{selectedStudent.class} ({selectedStudent.division})</strong> • Gender: <strong className="text-slate-900">{selectedStudent.gender === 'Female' ? 'Female (Kumari)' : 'Male (Kumar)'}</strong>
                       </p>
                     </div>
 

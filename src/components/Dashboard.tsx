@@ -425,7 +425,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </td>
                     <td className="py-3 px-3">
                       <div className="font-semibold text-slate-900">{std.student_name}</div>
-                      <div className="text-[11px] text-slate-500">Parent: {std.parent_name}</div>
+                      <div className="text-[11px] text-slate-500">{std.gender === 'Female' ? 'Female (Kumari)' : 'Male (Kumar)'}</div>
                     </td>
                     <td className="py-3 px-3 font-medium text-slate-700">
                       {std.class} - {std.division}

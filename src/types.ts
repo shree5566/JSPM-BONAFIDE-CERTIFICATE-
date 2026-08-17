@@ -4,7 +4,8 @@ export type StudentStatus = 'Active' | 'Inactive';
 export interface Student {
   id: string;
   student_name: string;
-  parent_name: string;
+  parent_name?: string;
+  father_name?: string;
   religion: string;
   caste: string;
   gr_number: string;
@@ -69,7 +70,7 @@ export interface Certificate {
   sequence_number: number;
   student_id: string;
   student_name_snapshot: string;
-  parent_name_snapshot: string;
+  parent_name_snapshot?: string;
   religion_snapshot: string;
   caste_snapshot: string;
   gr_number_snapshot: string;

@@ -20,7 +20,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
 }) => {
   const [formData, setFormData] = useState<Omit<Student, 'id' | 'created_at' | 'updated_at'>>({
     student_name: '',
-    parent_name: '',
     religion: 'Hindu',
     caste: 'Maratha',
     gr_number: '',
@@ -31,7 +30,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     division: 'A',
     academic_year: currentAcademicYear || '2026-27',
     status: 'Active' as StudentStatus,
-    address: 'At Post Sarati, Tal - Indapur, Dist - Pune 413103',
   });
 
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +39,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     if (studentToEdit) {
       setFormData({
         student_name: studentToEdit.student_name || '',
-        parent_name: studentToEdit.parent_name || '',
         religion: studentToEdit.religion || 'Hindu',
         caste: studentToEdit.caste || 'Maratha',
         gr_number: studentToEdit.gr_number || '',
@@ -52,12 +49,10 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         division: studentToEdit.division || 'A',
         academic_year: studentToEdit.academic_year || currentAcademicYear || '2026-27',
         status: studentToEdit.status || 'Active',
-        address: studentToEdit.address || '',
       });
     } else {
       setFormData({
         student_name: '',
-        parent_name: '',
         religion: 'Hindu',
         caste: 'Maratha',
         gr_number: '',
@@ -68,7 +63,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         division: 'A',
         academic_year: currentAcademicYear || '2026-27',
         status: 'Active',
-        address: 'At Post Sarati, Tal - Indapur, Dist - Pune 413103',
       });
     }
     setError(null);
@@ -83,10 +77,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     // Required Field Validations
     if (!formData.student_name.trim()) {
       setError('Student Name is required.');
-      return;
-    }
-    if (!formData.parent_name.trim()) {
-      setError("Father's / Mother's Name is required.");
       return;
     }
     if (!formData.religion.trim()) {
@@ -127,12 +117,10 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
       await onSave({
         ...formData,
         student_name: formData.student_name.trim(),
-        parent_name: formData.parent_name.trim(),
         religion: formData.religion.trim(),
         caste: formData.caste.trim(),
         gr_number: formData.gr_number.trim(),
         birth_place: formData.birth_place.trim(),
-        address: formData.address?.trim() || '',
       });
       onClose();
     } catch (err: unknown) {
@@ -188,21 +176,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 value={formData.student_name}
                 onChange={(e) => setFormData({ ...formData, student_name: e.target.value })}
                 placeholder="e.g. Aarav Rahul Deshmukh"
-                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
-              />
-            </div>
-
-            {/* Parent Name */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Father's / Mother's Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.parent_name}
-                onChange={(e) => setFormData({ ...formData, parent_name: e.target.value })}
-                placeholder="e.g. Rahul Vasant Deshmukh"
                 className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
               />
             </div>
@@ -277,8 +250,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 onChange={(e) => setFormData({ ...formData, gender: e.target.value as Gender })}
                 className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition bg-white"
               >
-                <option value="Male">Male (Kumar / son of)</option>
-                <option value="Female">Female (Kumari / daughter of)</option>
+                <option value="Male">Male (Kumar)</option>
+                <option value="Female">Female (Kumari)</option>
               </select>
             </div>
 
@@ -378,20 +351,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
               </select>
-            </div>
-
-            {/* Address (Optional) */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Residential Address <span className="text-slate-400 font-normal text-[11px]">(Optional)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={formData.address || ''}
-                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                placeholder="At Post Sarati, Tal - Indapur, Dist - Pune 413103"
-                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
-              />
             </div>
           </div>
 

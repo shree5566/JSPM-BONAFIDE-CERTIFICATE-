@@ -55,7 +55,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
         !query ||
         student.student_name.toLowerCase().includes(query) ||
         student.gr_number.toLowerCase().includes(query) ||
-        student.parent_name.toLowerCase().includes(query) ||
+        (student.parent_name && student.parent_name.toLowerCase().includes(query)) ||
         (student.religion && student.religion.toLowerCase().includes(query)) ||
         (student.caste && student.caste.toLowerCase().includes(query)) ||
         (student.birth_place && student.birth_place.toLowerCase().includes(query));
@@ -222,7 +222,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{std.student_name}</div>
-                      <div className="text-[11px] text-slate-500">Parent: {std.parent_name}</div>
+                      <div className="text-[11px] text-slate-500">{std.gender === 'Female' ? 'Female (Kumari)' : 'Male (Kumar)'}</div>
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-medium text-slate-900">{std.religion || 'Hindu'}</div>
@@ -313,7 +313,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                     {std.gr_number}
                   </span>
                   <h3 className="font-bold text-slate-900 text-sm mt-1">{std.student_name}</h3>
-                  <p className="text-xs text-slate-500">Parent: {std.parent_name}</p>
+                  <p className="text-xs text-slate-500">{std.gender === 'Female' ? 'Female' : 'Male'} • {std.religion || 'Hindu'} - {std.caste || 'Open'}</p>
                 </div>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
