@@ -386,3 +386,8 @@ export async function downloadCertificatePdf(
 export function triggerCertificatePrint(): void {
   window.print();
 }
+
+// Convenient function aliases for PDF generation & download
+export const downloadCertificatePDF = downloadCertificatePdf;
+export const generateCertificatePDF = downloadCertificatePdf;
+export const generateCertificatePdf = downloadCertificatePdf;
