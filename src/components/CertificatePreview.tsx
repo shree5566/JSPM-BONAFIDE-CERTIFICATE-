@@ -86,13 +86,9 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
     settings.school_name ||
     'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati';
 
-  // Department Address resolution
+  // Student Birth Place & Department Address resolution
   const birthPlace =
-    certificate.birth_place_snapshot ||
-    certificate.department_address_snapshot ||
-    targetDepartment?.address ||
-    activeCustomizer.address ||
-    settings.address ||
+    certificate.birth_place_snapshot?.trim() ||
     'Sarati, Tal - Indapur, Dist - Pune';
 
   const resolvedAddress =

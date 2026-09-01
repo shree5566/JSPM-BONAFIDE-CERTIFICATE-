@@ -327,9 +327,13 @@ export async function downloadCertificatePdf(
     (watermarkEl as HTMLElement).style.display = 'none';
   }
 
-  // Ensure ample vertical Y-offset gap before and after the BONAFIDE CERTIFICATE title banner in the PDF output
+  // Ensure ample vertical Y-offset gap before and after the BONAFIDE CERTIFICATE / बोनाफाईड प्रमाणपत्र title banner in the PDF output
   const titleSpan = Array.from(clone.querySelectorAll('span')).find(
-    (el) => el.textContent?.trim() === 'BONAFIDE CERTIFICATE'
+    (el) =>
+      el.textContent?.trim() === 'BONAFIDE CERTIFICATE' ||
+      el.textContent?.trim() === 'बोनाफाईड प्रमाणपत्र' ||
+      el.textContent?.includes('BONAFIDE') ||
+      el.textContent?.includes('बोनाफाईड')
   );
   if (titleSpan) {
     const bannerWrapper = titleSpan.closest('div.text-center') as HTMLElement | null;
