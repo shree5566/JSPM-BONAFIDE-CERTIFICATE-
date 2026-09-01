@@ -36,6 +36,11 @@ export interface GenderGrammar {
   possessiveUpper: string;
   subjectLower: string;
   subjectUpper: string;
+  marathiRelation: string; // 'यांचे चिरंजीव' | 'यांची कन्या'
+  marathiStudentType: string; // 'नियमित विद्यार्थी' | 'नियमित विद्यार्थिनी'
+  marathiPronounPossessive: string; // 'त्यांचा' | 'तिचा'
+  marathiPronounPossessiveRespectful: string; // 'त्यांचे' | 'तिचे'
+  marathiPronounSubject: string; // 'त्यांची' | 'तिची'
 }
 
 export function getGenderGrammar(gender?: string): GenderGrammar {
@@ -49,6 +54,11 @@ export function getGenderGrammar(gender?: string): GenderGrammar {
       possessiveUpper: 'Her',
       subjectLower: 'she',
       subjectUpper: 'She',
+      marathiRelation: 'यांची कन्या',
+      marathiStudentType: 'नियमित विद्यार्थिनी',
+      marathiPronounPossessive: 'तिचा',
+      marathiPronounPossessiveRespectful: 'तिचे',
+      marathiPronounSubject: 'तिची',
     };
   }
   return {
@@ -59,6 +69,11 @@ export function getGenderGrammar(gender?: string): GenderGrammar {
     possessiveUpper: 'His',
     subjectLower: 'he',
     subjectUpper: 'He',
+    marathiRelation: 'यांचे चिरंजीव',
+    marathiStudentType: 'नियमित विद्यार्थी',
+    marathiPronounPossessive: 'त्यांचा',
+    marathiPronounPossessiveRespectful: 'त्यांचे',
+    marathiPronounSubject: 'त्यांची',
   };
 }
 

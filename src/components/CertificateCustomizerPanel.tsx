@@ -37,6 +37,8 @@ export const CertificateCustomizerPanel: React.FC<CertificateCustomizerPanelProp
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [showSavedToast, setShowSavedToast] = useState(false);
 
+  const [previewLang, setPreviewLang] = useState<'en' | 'mr'>('en');
+
   // Generate a realistic sample certificate for live preview if not provided
   const dummyCertificate: Certificate = useMemo(() => {
     if (sampleCertificate) return sampleCertificate;
@@ -47,6 +49,7 @@ export const CertificateCustomizerPanel: React.FC<CertificateCustomizerPanelProp
       student_id: 'sample-student-1',
       student_name_snapshot: 'PATIL ROHAN SANJAY',
       parent_name_snapshot: 'SANJAY PATIL',
+      father_name_snapshot: 'SANJAY PATIL',
       gr_number_snapshot: 'GR-4589',
       date_of_birth_snapshot: '2010-06-15',
       gender_snapshot: 'Male',
@@ -474,9 +477,30 @@ export const CertificateCustomizerPanel: React.FC<CertificateCustomizerPanelProp
               <span>Real-Time Live Sheet Preview</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-slate-400 font-mono">
-                Updates instantly with slider values
-              </span>
+              <div className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setPreviewLang('en')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer ${
+                    previewLang === 'en'
+                      ? 'bg-amber-400 text-slate-950 shadow-xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewLang('mr')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer ${
+                    previewLang === 'mr'
+                      ? 'bg-amber-400 text-slate-950 shadow-xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  मराठी
+                </button>
+              </div>
             </div>
           </div>
 
@@ -488,6 +512,7 @@ export const CertificateCustomizerPanel: React.FC<CertificateCustomizerPanelProp
                 certificate={dummyCertificate}
                 settings={settings}
                 customizer={customizer}
+                languageOverride={previewLang}
                 className="shadow-xl bg-white"
               />
             </div>

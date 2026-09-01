@@ -154,6 +154,56 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => {
+              // Export Outward Register as CSV
+              const exportRows = filteredCertificates.map((c) => ({
+                'Certificate Number': c.certificate_number,
+                'Issue Date': c.certificate_date,
+                'Department': c.departmentName || (c.departmentId === 'college' ? 'Senior College' : 'Secondary & Jr. College'),
+                'Student Name': c.student_name_snapshot,
+                'GR Number': c.gr_number_snapshot,
+                'Class': c.class_snapshot,
+                'Division': c.division_snapshot || 'A',
+                'Academic Year': c.academic_year,
+                'Date of Birth': c.dob_snapshot,
+                'Place of Birth': c.birth_place_snapshot || '',
+                'Religion': c.religion_snapshot || '',
+                'Caste': c.caste_snapshot || '',
+                'Issued By': c.created_by || 'Staff',
+                'Status': c.status,
+                'Cancellation Reason': c.cancellation_reason || '',
+              }));
+
+              if (exportRows.length === 0) return;
+
+              const headers = Object.keys(exportRows[0]);
+              const csvString = [
+                headers.join(','),
+                ...exportRows.map((row) =>
+                  headers
+                    .map((h) => `"${String(row[h as keyof typeof row] || '').replace(/"/g, '""')}"`)
+                    .join(',')
+                ),
+              ].join('\n');
+
+              const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `Bonafide_Register_${new Date().toISOString().slice(0, 10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            disabled={filteredCertificates.length === 0}
+            className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-xl text-xs font-semibold shadow-2xs transition flex items-center gap-2 cursor-pointer disabled:opacity-40"
+            title="Download complete Dispatch Outward Register as CSV"
+          >
+            <Download className="w-4 h-4 text-slate-600" />
+            <span>Download Register (CSV)</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onNavigateToGenerate}
             className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-xs transition flex items-center gap-2 cursor-pointer"
           >

@@ -27,8 +27,9 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Certificate, SchoolSettings, Student, User, SerialSuggestionInfo } from '../types';
+import { Certificate, SchoolSettings, Student, User, SerialSuggestionInfo, Department } from '../types';
 import { DEFAULT_SCHOOL_SETTINGS, INITIAL_STUDENTS } from './initialData';
+import { PRELOADED_DEPARTMENTS, MASTER_ADMIN_PIN } from '../constants/departments';
 import { DEFAULT_LOGO_DATA_URL } from './defaultLogo';
 import { compressAndResizeImage } from './imageUtils';
 
@@ -104,21 +105,50 @@ async function testConnection() {
 }
 testConnection();
 
+// Helper to normalize and merge departments safely
+function normalizeSettings(data: Partial<SchoolSettings>): SchoolSettings {
+  const existingDepts = Array.isArray(data.departments) && data.departments.length > 0
+    ? data.departments
+    : PRELOADED_DEPARTMENTS;
+
+  // Ensure default departments are present if missing
+  const deptsMap = new Map<string, Department>();
+  PRELOADED_DEPARTMENTS.forEach((d) => deptsMap.set(d.id, d));
+  existingDepts.forEach((d) => deptsMap.set(d.id, { ...deptsMap.get(d.id), ...d }));
+  const mergedDepartments = Array.from(deptsMap.values());
+
+  const mergedCustomizer = {
+    ...DEFAULT_SCHOOL_SETTINGS.certificate_settings,
+    ...(data.certificate_settings || data.customizer || {}),
+  };
+
+  return {
+    ...DEFAULT_SCHOOL_SETTINGS,
+    ...data,
+    id: 'default',
+    master_pin: data.master_pin || MASTER_ADMIN_PIN,
+    departments: mergedDepartments,
+    certificate_settings: mergedCustomizer,
+    customizer: mergedCustomizer,
+  };
+}
+
 // Firestore Data Service
 export const firebaseDbService = {
-  // Get School Settings
+  // Get School Settings with automatic migration
   async getSettings(): Promise<SchoolSettings> {
     const docPath = 'school_settings/default';
     try {
       const docRef = doc(db, 'school_settings', 'default');
       const snapshot = await getDoc(docRef);
       if (snapshot.exists()) {
-        const data = snapshot.data() as SchoolSettings;
-        if (!data.logo_url || data.logo_url.includes('unsplash.com')) {
-          data.logo_url = DEFAULT_LOGO_DATA_URL;
+        const rawData = snapshot.data() as SchoolSettings;
+        const normalized = normalizeSettings(rawData);
+        if (!normalized.logo_url || normalized.logo_url.includes('unsplash.com')) {
+          normalized.logo_url = DEFAULT_LOGO_DATA_URL;
         }
-        localStorage.setItem('jijamata_school_settings_cache', JSON.stringify(data));
-        return data;
+        localStorage.setItem('jijamata_school_settings_cache', JSON.stringify(normalized));
+        return normalized;
       } else {
         // Initialize default settings in Firestore
         const initial = { ...DEFAULT_SCHOOL_SETTINGS, id: 'default' };
@@ -137,10 +167,11 @@ export const firebaseDbService = {
       if (cached) {
         try {
           const parsed = JSON.parse(cached) as SchoolSettings;
-          if (!parsed.logo_url || parsed.logo_url.includes('unsplash.com')) {
-            parsed.logo_url = DEFAULT_LOGO_DATA_URL;
+          const normalized = normalizeSettings(parsed);
+          if (!normalized.logo_url || normalized.logo_url.includes('unsplash.com')) {
+            normalized.logo_url = DEFAULT_LOGO_DATA_URL;
           }
-          return parsed;
+          return normalized;
         } catch {
           // ignore
         }
@@ -172,7 +203,7 @@ export const firebaseDbService = {
     }
 
     const updated: SchoolSettings = {
-      ...settings,
+      ...normalizeSettings(settings),
       logo_url: logo,
       signature_url: sig,
       id: 'default',
@@ -201,18 +232,75 @@ export const firebaseDbService = {
     }
   },
 
-  // Get All Students
+  // Get All Students (with non-destructive departmentId migration)
   async getStudents(): Promise<Student[]> {
-    const path = 'students';
+    // Immediate localStorage migration for any legacy student caches
+    try {
+      const studentStorageKeys = ['school_students_cache', 'students', 'jijamata_students_cache'];
+      for (const key of studentStorageKeys) {
+        const stored = localStorage.getItem(key);
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) {
+              let changed = false;
+              const migrated = parsed.map((s: Student) => {
+                if (!s.departmentId) {
+                  changed = true;
+                  return { ...s, departmentId: 'sec_jr' };
+                }
+                return s;
+              });
+              if (changed) {
+                localStorage.setItem(key, JSON.stringify(migrated));
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+
     try {
       const q = query(collection(db, 'students'), orderBy('created_at', 'desc'));
       const querySnapshot = await getDocs(q);
-      if (querySnapshot.empty) {
-        return [];
+      let list: Student[] = [];
+      if (!querySnapshot.empty) {
+        list = querySnapshot.docs.map((docSnap) => {
+          const student = docSnap.data() as Student;
+          // Non-destructive migration guard: default to 'sec_jr' if departmentId is missing
+          if (!student.departmentId) {
+            student.departmentId = 'sec_jr';
+          }
+          return student;
+        });
       }
-      return querySnapshot.docs.map((docSnap) => docSnap.data() as Student);
+
+      // Update local storage backup cache
+      try {
+        localStorage.setItem('school_students_cache', JSON.stringify(list));
+      } catch {
+        // ignore
+      }
+
+      return list;
     } catch (error) {
-      console.warn('Firestore getStudents error:', error);
+      console.warn('Firestore getStudents error, checking local cache:', error);
+      const cached = localStorage.getItem('school_students_cache') || localStorage.getItem('students');
+      if (cached) {
+        try {
+          const list = JSON.parse(cached) as Student[];
+          return list.map((s) => ({
+            ...s,
+            departmentId: s.departmentId || 'sec_jr',
+          }));
+        } catch {
+          return [];
+        }
+      }
       return [];
     }
   },
@@ -220,16 +308,22 @@ export const firebaseDbService = {
   // Create Student
   async createStudent(studentData: Omit<Student, 'id' | 'created_at' | 'updated_at'>): Promise<Student> {
     const existing = await this.getStudents();
+    const targetDept = studentData.departmentId || 'sec_jr';
+    
+    // Duplicate check scoped to department or system
     const duplicate = existing.find(
-      (s) => s.gr_number.trim().toLowerCase() === studentData.gr_number.trim().toLowerCase()
+      (s) =>
+        s.gr_number.trim().toLowerCase() === studentData.gr_number.trim().toLowerCase() &&
+        (s.departmentId || 'sec_jr') === targetDept
     );
     if (duplicate) {
-      throw new Error(`A student with GR Number "${studentData.gr_number}" already exists!`);
+      throw new Error(`A student with GR Number "${studentData.gr_number}" already exists in this department!`);
     }
 
     const studentId = 'std-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
     const newStudent: Student = {
       ...studentData,
+      departmentId: targetDept,
       id: studentId,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -246,19 +340,68 @@ export const firebaseDbService = {
     }
   },
 
+  // Batch Create Students for CSV/Excel Bulk Import
+  async createStudentsBatch(
+    studentsData: Array<Omit<Student, 'id' | 'created_at' | 'updated_at'>>
+  ): Promise<{ inserted: Student[]; duplicates: string[] }> {
+    const existing = await this.getStudents();
+    const existingGrSet = new Set(
+      existing.map((s) => `${s.departmentId || 'sec_jr'}::${s.gr_number.trim().toLowerCase()}`)
+    );
+
+    const inserted: Student[] = [];
+    const duplicates: string[] = [];
+
+    for (const data of studentsData) {
+      const targetDept = data.departmentId || 'sec_jr';
+      const key = `${targetDept}::${data.gr_number.trim().toLowerCase()}`;
+
+      if (existingGrSet.has(key)) {
+        duplicates.push(data.gr_number);
+        continue;
+      }
+
+      existingGrSet.add(key);
+      const studentId = 'std-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
+      const studentRecord: Student = {
+        ...data,
+        departmentId: targetDept,
+        id: studentId,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      try {
+        const docRef = doc(db, 'students', studentId);
+        await setDoc(docRef, studentRecord);
+        inserted.push(studentRecord);
+      } catch (err) {
+        console.error('Batch student write error for GR:', data.gr_number, err);
+      }
+    }
+
+    return { inserted, duplicates };
+  },
+
   // Update Student
   async updateStudent(id: string, studentData: Omit<Student, 'id' | 'created_at' | 'updated_at'>): Promise<Student> {
     const existing = await this.getStudents();
+    const targetDept = studentData.departmentId || 'sec_jr';
+
     const duplicate = existing.find(
-      (s) => s.id !== id && s.gr_number.trim().toLowerCase() === studentData.gr_number.trim().toLowerCase()
+      (s) =>
+        s.id !== id &&
+        s.gr_number.trim().toLowerCase() === studentData.gr_number.trim().toLowerCase() &&
+        (s.departmentId || 'sec_jr') === targetDept
     );
     if (duplicate) {
-      throw new Error(`A student with GR Number "${studentData.gr_number}" already exists!`);
+      throw new Error(`A student with GR Number "${studentData.gr_number}" already exists in this department!`);
     }
 
     const current = existing.find((s) => s.id === id);
     const updatedStudent: Student = {
       ...studentData,
+      departmentId: targetDept,
       id,
       created_at: current?.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -288,18 +431,38 @@ export const firebaseDbService = {
     }
   },
 
-  // Get All Certificates
+  // Get All Certificates (with non-destructive departmentId migration)
   async getCertificates(): Promise<Certificate[]> {
     try {
       const q = query(collection(db, 'certificates'), orderBy('created_at', 'desc'));
       const querySnapshot = await getDocs(q);
-      return querySnapshot.docs.map((docSnap) => docSnap.data() as Certificate);
+      const list = querySnapshot.docs.map((docSnap) => {
+        const cert = docSnap.data() as Certificate;
+        // Non-destructive migration guard: default to 'sec_jr' if departmentId is missing
+        if (!cert.departmentId) {
+          cert.departmentId = 'sec_jr';
+        }
+        return cert;
+      });
+
+      // Update local storage backup cache
+      try {
+        localStorage.setItem('school_bonafide_certificates_cache', JSON.stringify(list));
+      } catch {
+        // ignore
+      }
+
+      return list;
     } catch (error) {
       console.warn('Firestore getCertificates error, returning local cache if any:', error);
       const cached = localStorage.getItem('school_bonafide_certificates_cache');
       if (cached) {
         try {
-          return JSON.parse(cached) as Certificate[];
+          const list = JSON.parse(cached) as Certificate[];
+          return list.map((cert) => ({
+            ...cert,
+            departmentId: cert.departmentId || 'sec_jr',
+          }));
         } catch {
           return [];
         }
@@ -308,11 +471,33 @@ export const firebaseDbService = {
     }
   },
 
-  // Get comprehensive serial number suggestion information for an academic year
-  async getSerialSuggestionInfo(academicYear: string, prefix = 'BON'): Promise<SerialSuggestionInfo> {
-    const cleanPrefix = (prefix || 'BON').trim().toUpperCase();
+  // Format certificate serial cleanly without double slashes
+  formatCertNumber(prefix: string, academicYear: string, seq: number): string {
+    let cleanPrefix = (prefix || 'BON').trim();
+    const formattedSeq = String(seq).padStart(3, '0');
+    // If prefix contains a year pattern like 2026-27, update it to match current academicYear if different
+    if (academicYear && /\d{4}-\d{2}/.test(cleanPrefix)) {
+      cleanPrefix = cleanPrefix.replace(/\d{4}-\d{2}/, academicYear);
+    }
+    if (cleanPrefix.endsWith('/')) {
+      // e.g. prefix is "BON/JM/2026-27/" or "BON/JMV/2026-27/"
+      return `${cleanPrefix}${formattedSeq}`;
+    }
+    return `${cleanPrefix}/${academicYear}/${formattedSeq}`;
+  },
+
+  // Get comprehensive serial number suggestion information for an academic year & department
+  async getSerialSuggestionInfo(
+    academicYear: string,
+    prefix = 'BON',
+    departmentId = 'sec_jr',
+    inMemoryCerts?: Certificate[]
+  ): Promise<SerialSuggestionInfo> {
+    const cleanPrefix = (prefix || 'BON').trim();
+    const targetDept = departmentId || 'sec_jr';
+    const cleanDept = targetDept.replace(/[^a-zA-Z0-9]/g, '_');
     try {
-      const safeYearId = 'yr_' + academicYear.replace(/[^a-zA-Z0-9]/g, '_');
+      const safeYearId = `yr_${academicYear.replace(/[^a-zA-Z0-9]/g, '_')}_dept_${cleanDept}`;
       const counterRef = doc(db, 'academic_year_counters', safeYearId);
       const counterSnap = await getDoc(counterRef);
       
@@ -321,28 +506,35 @@ export const firebaseDbService = {
         counterLastNumber = (counterSnap.data()?.last_number as number) || 0;
       }
 
-      // Fetch existing certificates for this academic year
-      const allCerts = await this.getCertificates();
-      const yearCerts = allCerts.filter((c) => c.academic_year === academicYear);
+      // Fetch existing certificates for this academic year & department
+      const allCerts = inMemoryCerts && inMemoryCerts.length > 0 ? inMemoryCerts : await this.getCertificates();
+      const yearCerts = allCerts.filter(
+        (c) => {
+          const cDept = c.departmentId || (c as any).department_id || 'sec_jr';
+          const cYear = c.academic_year || (c as any).academicYear;
+          return cYear === academicYear && cDept === targetDept;
+        }
+      );
       
-      // Sort year certificates by sequence_number or created_at
+      // Calculate highest existing numerical sequence for this department & academic year
       const activeYearCerts = yearCerts.filter((c) => c.status !== 'Cancelled');
-      const maxCertSeq = yearCerts.reduce((max, c) => Math.max(max, c.sequence_number || 0), 0);
+      const maxCertSeq = yearCerts.reduce((max, c) => Math.max(max, c.sequence_number || (c as any).sequenceNumber || 0), 0);
       
       const lastIssuedSerial = Math.max(counterLastNumber, maxCertSeq);
-      const nextSerial = lastIssuedSerial + 1;
-      const formattedCertNumber = `${cleanPrefix}/${academicYear}/${String(nextSerial).padStart(3, '0')}`;
+      const nextSerial = lastIssuedSerial > 0 ? lastIssuedSerial + 1 : 1;
+      const formattedCertNumber = this.formatCertNumber(cleanPrefix, academicYear, nextSerial);
 
       // Build map of used serials and find gaps
       const serialToCertMap: Record<number, { certNumber: string; studentName: string; date: string; status: any }> = {};
       const usedSerials: number[] = [];
 
       yearCerts.forEach((c) => {
-        if (c.sequence_number) {
-          usedSerials.push(c.sequence_number);
-          serialToCertMap[c.sequence_number] = {
+        const seq = c.sequence_number || (c as any).sequenceNumber;
+        if (seq && typeof seq === 'number') {
+          usedSerials.push(seq);
+          serialToCertMap[seq] = {
             certNumber: c.certificate_number,
-            studentName: c.student_name_snapshot || 'Student',
+            studentName: c.student_name_snapshot || (c as any).studentName || 'Student',
             date: c.certificate_date || c.created_at,
             status: c.status,
           };
@@ -358,14 +550,20 @@ export const firebaseDbService = {
         }
       }
 
-      // Find the most recently issued certificate details
+      // Find the most recently issued certificate details FOR THIS DEPARTMENT ONLY
       let lastIssuedCertNumber: string | null = null;
       let lastIssuedStudentName: string | null = null;
       let lastIssuedDate: string | null = null;
 
       if (yearCerts.length > 0) {
-        const sortedByDate = [...yearCerts].sort((a, b) => (b.sequence_number || 0) - (a.sequence_number || 0));
-        const latest = sortedByDate[0];
+        // Sort by sequence_number descending, or created_at descending
+        const sortedBySeq = [...yearCerts].sort((a, b) => {
+          const seqA = a.sequence_number || 0;
+          const seqB = b.sequence_number || 0;
+          if (seqB !== seqA) return seqB - seqA;
+          return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
+        });
+        const latest = sortedBySeq[0];
         lastIssuedCertNumber = latest.certificate_number;
         lastIssuedStudentName = latest.student_name_snapshot;
         lastIssuedDate = latest.certificate_date;
@@ -389,7 +587,7 @@ export const firebaseDbService = {
       console.warn('Error computing serial suggestions:', err);
       return {
         nextSerial: 1,
-        formattedCertNumber: `${cleanPrefix}/${academicYear}/001`,
+        formattedCertNumber: this.formatCertNumber(cleanPrefix, academicYear, 1),
         prefix: cleanPrefix,
         academicYear,
         lastIssuedSerial: 0,
@@ -404,33 +602,57 @@ export const firebaseDbService = {
     }
   },
 
-  // Preview next certificate number for an academic year (without committing)
-  async getNextCertificateNumberPreview(academicYear: string, prefix = 'BON'): Promise<string> {
+  // Preview next certificate number for an academic year & department
+  async getNextCertificateNumberPreview(
+    academicYear: string,
+    prefix = 'BON',
+    departmentId = 'sec_jr'
+  ): Promise<string> {
     try {
-      const suggestion = await this.getSerialSuggestionInfo(academicYear, prefix);
+      const suggestion = await this.getSerialSuggestionInfo(academicYear, prefix, departmentId);
       return suggestion.formattedCertNumber;
     } catch (err) {
       console.warn('Error fetching certificate number preview:', err);
-      return `${prefix || 'BON'}/${academicYear}/001`;
+      return this.formatCertNumber(prefix, academicYear, 1);
     }
   },
 
-  // Create Certificate with atomic sequential counter or custom validated serial number per academic year
+  // Create Certificate with atomic sequential counter per department & academic year
   async createCertificate(
     student: Student,
     certificateDate: string,
     academicYear: string,
     createdBy: string,
     prefix = 'BON',
-    customSequenceNumber?: number | null
+    customSequenceNumber?: number | null,
+    extraDeptInfo?: {
+      departmentId?: string;
+      department_name?: string;
+      department_address?: string;
+      designation?: string;
+      purpose?: string;
+      language?: 'en' | 'mr';
+    }
   ): Promise<Certificate> {
-    const safeYearId = 'yr_' + academicYear.replace(/[^a-zA-Z0-9]/g, '_');
+    const targetDeptId = extraDeptInfo?.departmentId || student.departmentId || 'sec_jr';
+    const cleanDept = targetDeptId.replace(/[^a-zA-Z0-9]/g, '_');
+    const safeYearId = `yr_${academicYear.replace(/[^a-zA-Z0-9]/g, '_')}_dept_${cleanDept}`;
     const counterRef = doc(db, 'academic_year_counters', safeYearId);
     const certId = 'cert_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
     const certRef = doc(db, 'certificates', certId);
-    const cleanPrefix = (prefix || 'BON').trim().toUpperCase();
+    const cleanPrefix = (prefix || 'BON').trim();
 
     try {
+      // Pre-check existing certificates in local cache or firestore to ensure no duplicate serials for active certificates
+      const allExisting = await this.getCertificates();
+      const existingYearDeptCerts = allExisting.filter(
+        (c) =>
+          ((c.departmentId || (c as any).department_id || 'sec_jr') === targetDeptId) &&
+          ((c.academic_year || (c as any).academicYear) === academicYear) &&
+          c.status !== 'Cancelled'
+      );
+      const usedActiveSeqs = new Set(existingYearDeptCerts.map((c) => c.sequence_number || (c as any).sequenceNumber));
+
       const createdCertificate = await runTransaction(db, async (transaction) => {
         const counterSnap = await transaction.get(counterRef);
         let currentSeq = 0;
@@ -441,20 +663,43 @@ export const firebaseDbService = {
         }
 
         // Determine sequence number: use custom specified or atomic increment
-        const nextSeq = (typeof customSequenceNumber === 'number' && customSequenceNumber > 0)
-          ? customSequenceNumber
-          : currentSeq + 1;
+        let nextSeq: number;
+        if (typeof customSequenceNumber === 'number' && customSequenceNumber > 0) {
+          // If custom sequence is already taken by an active certificate in this department & year, auto-bump to next available
+          if (usedActiveSeqs.has(customSequenceNumber)) {
+            let candidate = Math.max(currentSeq, customSequenceNumber) + 1;
+            while (usedActiveSeqs.has(candidate)) {
+              candidate++;
+            }
+            nextSeq = candidate;
+          } else {
+            nextSeq = customSequenceNumber;
+          }
+        } else {
+          let candidate = currentSeq + 1;
+          while (usedActiveSeqs.has(candidate)) {
+            candidate++;
+          }
+          nextSeq = candidate;
+        }
 
-        const formattedSeq = String(nextSeq).padStart(3, '0');
-        const certNumber = `${cleanPrefix}/${academicYear}/${formattedSeq}`;
+        const certNumber = firebaseDbService.formatCertNumber(cleanPrefix, academicYear, nextSeq);
 
         const certRecord: Certificate = {
           id: certId,
           certificate_number: certNumber,
           sequence_number: nextSeq,
           student_id: student.id,
+          departmentId: targetDeptId,
+          department_name_snapshot: extraDeptInfo?.department_name || '',
+          department_address_snapshot: extraDeptInfo?.department_address || '',
+          department_designation_snapshot: extraDeptInfo?.designation || '',
+          department_prefix_snapshot: cleanPrefix,
+          purpose: extraDeptInfo?.purpose || 'General Official Purpose',
+          language: extraDeptInfo?.language || 'en',
           student_name_snapshot: student.student_name || '',
-          parent_name_snapshot: student.parent_name || '',
+          parent_name_snapshot: student.parent_name || student.father_name || (student as any).fatherName || '',
+          father_name_snapshot: student.father_name || student.parent_name || (student as any).fatherName || '',
           religion_snapshot: student.religion || '',
           caste_snapshot: student.caste || '',
           gr_number_snapshot: student.gr_number || '',
@@ -478,6 +723,7 @@ export const firebaseDbService = {
           counterRef,
           {
             academic_year: academicYear,
+            department_id: targetDeptId,
             last_number: newHighestSeq,
             updated_at: new Date().toISOString(),
           },
@@ -545,9 +791,7 @@ export const firebaseDbService = {
     }
   },
 
-  // ----------------------------------------------------
-  // User Management & RBAC Services (Admin Only)
-  // ----------------------------------------------------
+  // User Management & RBAC Services
   async getUsers(): Promise<User[]> {
     const defaultUsers: User[] = [
       {
@@ -555,6 +799,7 @@ export const firebaseDbService = {
         email: 'admin@jijamata.edu.in',
         username: 'admin',
         password: 'Admin123',
+        pin: '5577',
         name: 'School Administrator',
         role: 'admin',
         status: 'active',
@@ -566,8 +811,11 @@ export const firebaseDbService = {
         email: 'staff@jijamata.edu.in',
         username: 'staff',
         password: 'Staff123',
+        pin: '5577',
         name: 'School Staff Member',
         role: 'staff',
+        departmentId: 'sec_jr',
+        departmentName: 'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati',
         status: 'active',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -673,7 +921,16 @@ export const firebaseDbService = {
     }
   },
 
-  async createUser(userData: { email: string; username?: string; password?: string; name: string; role: 'admin' | 'staff' }): Promise<User> {
+  async createUser(userData: {
+    email: string;
+    username?: string;
+    password?: string;
+    pin?: string;
+    name: string;
+    role: 'admin' | 'staff';
+    departmentId?: string;
+    departmentName?: string;
+  }): Promise<User> {
     const cleanEmail = userData.email.toLowerCase().trim();
     const cleanUsername = (userData.username || cleanEmail.split('@')[0]).toLowerCase().trim();
     const userId = 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
@@ -684,8 +941,11 @@ export const firebaseDbService = {
       email: cleanEmail,
       username: cleanUsername,
       password: userData.password?.trim() || (userData.role === 'admin' ? 'Admin123' : 'Staff123'),
+      pin: userData.pin?.trim() || '5577',
       name: userData.name.trim(),
       role: userData.role,
+      departmentId: userData.departmentId,
+      departmentName: userData.departmentName,
       status: 'active',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -752,14 +1012,87 @@ export const firebaseDbService = {
     }
   },
 
-  // ----------------------------------------------------
-  // Wipe All Test Data & Reset Starting Academic Year
-  // ----------------------------------------------------
+  // Wipe Department Data & Reset Starting Academic Year Counter (strictly preserves other departments, settings & users)
+  async wipeDepartmentData(
+    departmentId: string,
+    startingAcademicYear: string = '2026-27'
+  ): Promise<{ deletedStudents: number; deletedCertificates: number }> {
+    let deletedStudents = 0;
+    let deletedCertificates = 0;
+    const cleanDept = (departmentId || 'sec_jr').replace(/[^a-zA-Z0-9]/g, '_');
+
+    // 1. Delete student documents strictly belonging to this department
+    try {
+      const stdSnap = await getDocs(collection(db, 'students'));
+      for (const docSnap of stdSnap.docs) {
+        const data = docSnap.data();
+        const dept = data.departmentId || (data as any).department_id || 'sec_jr';
+        if (dept === departmentId) {
+          await deleteDoc(docSnap.ref);
+          deletedStudents++;
+        }
+      }
+    } catch (e) {
+      console.warn('Error deleting students for department:', departmentId, e);
+    }
+
+    // 2. Delete certificate documents strictly belonging to this department
+    try {
+      const certSnap = await getDocs(collection(db, 'certificates'));
+      for (const docSnap of certSnap.docs) {
+        const data = docSnap.data();
+        const dept = data.departmentId || (data as any).department_id || 'sec_jr';
+        if (dept === departmentId) {
+          await deleteDoc(docSnap.ref);
+          deletedCertificates++;
+        }
+      }
+    } catch (e) {
+      console.warn('Error deleting certificates for department:', departmentId, e);
+    }
+
+    // 3. Reset academic year sequence counters for this department
+    try {
+      const counterSnap = await getDocs(collection(db, 'academic_year_counters'));
+      for (const docSnap of counterSnap.docs) {
+        const data = docSnap.data();
+        const isTargetDept =
+          docSnap.id.includes(`_dept_${cleanDept}`) ||
+          docSnap.id.endsWith(`_${cleanDept}`) ||
+          (data && ((data as any).departmentId === departmentId || (data as any).department_id === departmentId)) ||
+          (departmentId === 'sec_jr' && !docSnap.id.includes('_dept_')); // Legacy counter belonged to sec_jr
+
+        if (isTargetDept) {
+          await deleteDoc(docSnap.ref);
+        }
+      }
+    } catch (e) {
+      console.warn('Error resetting sequence counters for department:', departmentId, e);
+    }
+
+    // 4. Update local browser cache for certificates
+    try {
+      const cachedStr = localStorage.getItem('school_bonafide_certificates_cache');
+      if (cachedStr) {
+        const parsed: Certificate[] = JSON.parse(cachedStr);
+        const filtered = parsed.filter(
+          (c) => (c.departmentId || (c as any).department_id || 'sec_jr') !== departmentId
+        );
+        localStorage.setItem('school_bonafide_certificates_cache', JSON.stringify(filtered));
+      }
+    } catch (e) {
+      console.warn('Error updating local certificate cache:', e);
+    }
+
+    return { deletedStudents, deletedCertificates };
+  },
+
+  // Wipe All Test Data & Reset Starting Academic Year (strictly preserves settings & users)
   async wipeAllData(startingAcademicYear: string = '2026-27'): Promise<{ deletedStudents: number; deletedCertificates: number }> {
     let deletedStudents = 0;
     let deletedCertificates = 0;
 
-    // 1. Delete all student documents
+    // 1. Delete student documents
     try {
       const stdSnap = await getDocs(collection(db, 'students'));
       for (const docSnap of stdSnap.docs) {
@@ -770,7 +1103,7 @@ export const firebaseDbService = {
       console.warn('Error deleting students collection:', e);
     }
 
-    // 2. Delete all certificate documents
+    // 2. Delete certificate documents
     try {
       const certSnap = await getDocs(collection(db, 'certificates'));
       for (const docSnap of certSnap.docs) {
@@ -781,47 +1114,19 @@ export const firebaseDbService = {
       console.warn('Error deleting certificates collection:', e);
     }
 
-    // 3. Reset all academic year sequence counters
+    // 3. Reset academic year sequence counters
     try {
       const counterSnap = await getDocs(collection(db, 'academic_year_counters'));
       for (const docSnap of counterSnap.docs) {
         await deleteDoc(docSnap.ref);
       }
-      // Initialize counter for the designated starting academic year at 0
-      const safeYearId = 'yr_' + startingAcademicYear.replace(/[^a-zA-Z0-9]/g, '_');
-      await setDoc(doc(db, 'academic_year_counters', safeYearId), {
-        academic_year: startingAcademicYear,
-        last_number: 0,
-        updated_at: new Date().toISOString(),
-      });
     } catch (e) {
       console.warn('Error resetting sequence counters:', e);
     }
 
-    // 4. Update school settings academic year to startingAcademicYear
-    try {
-      const settingsRef = doc(db, 'school_settings', 'default');
-      const settingsSnap = await getDoc(settingsRef);
-      if (settingsSnap.exists()) {
-        await updateDoc(settingsRef, {
-          academic_year: startingAcademicYear,
-          updated_at: new Date().toISOString(),
-        });
-      } else {
-        await setDoc(settingsRef, {
-          ...DEFAULT_SCHOOL_SETTINGS,
-          academic_year: startingAcademicYear,
-          updated_at: new Date().toISOString(),
-        });
-      }
-    } catch (e) {
-      console.warn('Error updating academic year in school settings:', e);
-    }
-
-    // 5. Clear all local browser caches
+    // 4. Clear certificate local browser caches
     try {
       localStorage.removeItem('school_bonafide_certificates_cache');
-      localStorage.removeItem('jijamata_school_settings_cache');
     } catch (e) {
       console.warn('Error clearing local cache:', e);
     }
@@ -829,3 +1134,4 @@ export const firebaseDbService = {
     return { deletedStudents, deletedCertificates };
   },
 };
+

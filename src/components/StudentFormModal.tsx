@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Student, Gender, StudentStatus } from '../types';
-import { AVAILABLE_CLASSES, AVAILABLE_DIVISIONS, ACADEMIC_YEARS, COMMON_RELIGIONS, COMMON_CASTES } from '../lib/initialData';
+import { Student, Gender, StudentStatus, Department } from '../types';
+import { AVAILABLE_DIVISIONS, ACADEMIC_YEARS, COMMON_RELIGIONS, COMMON_CASTES } from '../lib/initialData';
+import { PRELOADED_DEPARTMENTS, SEC_JR_CLASSES, COLLEGE_CLASSES } from '../constants/departments';
 import { X, UserPlus, Save, AlertCircle } from 'lucide-react';
 
 interface StudentFormModalProps {
@@ -9,6 +10,9 @@ interface StudentFormModalProps {
   onSave: (studentData: Omit<Student, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
   studentToEdit?: Student | null;
   currentAcademicYear: string;
+  departments?: Department[];
+  activeDepartmentId?: string;
+  isClerkSession?: boolean;
 }
 
 export const StudentFormModal: React.FC<StudentFormModalProps> = ({
@@ -17,7 +21,12 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
   onSave,
   studentToEdit,
   currentAcademicYear,
+  departments = PRELOADED_DEPARTMENTS,
+  activeDepartmentId = 'sec_jr',
+  isClerkSession = false,
 }) => {
+  const defaultDeptId = studentToEdit?.departmentId || activeDepartmentId || 'sec_jr';
+
   const [formData, setFormData] = useState<Omit<Student, 'id' | 'created_at' | 'updated_at'>>({
     student_name: '',
     religion: 'Hindu',
@@ -30,13 +39,33 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     division: 'A',
     academic_year: currentAcademicYear || '2026-27',
     status: 'Active' as StudentStatus,
+    departmentId: defaultDeptId,
   });
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Compute available classes for the selected department
+  const selectedDeptObj = departments.find((d) => d.id === (formData.departmentId || defaultDeptId));
+  const rawClassList =
+    selectedDeptObj?.classes && selectedDeptObj.classes.length > 0
+      ? selectedDeptObj.classes
+      : (formData.departmentId || defaultDeptId) === 'college'
+      ? COLLEGE_CLASSES
+      : SEC_JR_CLASSES;
+
+  const availableClassList = Array.from(
+    new Set([...rawClassList, ...(formData.class ? [formData.class] : [])])
+  );
+
   useEffect(() => {
     if (studentToEdit) {
+      const deptId = studentToEdit.departmentId || activeDepartmentId || 'sec_jr';
+      const pName =
+        studentToEdit.parent_name ||
+        studentToEdit.father_name ||
+        studentToEdit.fatherName ||
+        '';
       setFormData({
         student_name: studentToEdit.student_name || '',
         religion: studentToEdit.religion || 'Hindu',
@@ -49,8 +78,14 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         division: studentToEdit.division || 'A',
         academic_year: studentToEdit.academic_year || currentAcademicYear || '2026-27',
         status: studentToEdit.status || 'Active',
+        parent_name: pName,
+        father_name: pName,
+        fatherName: pName,
+        departmentId: deptId,
       });
     } else {
+      const initialDept = activeDepartmentId || 'sec_jr';
+      const initialClasses = initialDept === 'college' ? COLLEGE_CLASSES : SEC_JR_CLASSES;
       setFormData({
         student_name: '',
         religion: 'Hindu',
@@ -59,14 +94,18 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         gender: 'Male',
         date_of_birth: '2012-05-15',
         birth_place: 'Sarati, Tal - Indapur, Dist - Pune',
-        class: '8th',
+        class: initialClasses[0] || '8th',
         division: 'A',
         academic_year: currentAcademicYear || '2026-27',
         status: 'Active',
+        parent_name: '',
+        father_name: '',
+        fatherName: '',
+        departmentId: initialDept,
       });
     }
     setError(null);
-  }, [studentToEdit, isOpen, currentAcademicYear]);
+  }, [studentToEdit, isOpen, currentAcademicYear, activeDepartmentId]);
 
   if (!isOpen) return null;
 
@@ -112,6 +151,16 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
       return;
     }
 
+    const targetDeptId = isClerkSession
+      ? (activeDepartmentId || 'sec_jr')
+      : (activeDepartmentId && activeDepartmentId !== 'all' ? activeDepartmentId : (formData.departmentId || 'sec_jr'));
+
+    const pName =
+      formData.parent_name?.trim() ||
+      formData.father_name?.trim() ||
+      formData.fatherName?.trim() ||
+      '';
+
     setLoading(true);
     try {
       await onSave({
@@ -121,6 +170,11 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         caste: formData.caste.trim(),
         gr_number: formData.gr_number.trim(),
         birth_place: formData.birth_place.trim(),
+        class: formData.class.trim(),
+        parent_name: pName,
+        father_name: pName,
+        fatherName: pName,
+        departmentId: targetDeptId,
       });
       onClose();
     } catch (err: unknown) {
@@ -141,9 +195,14 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <UserPlus className="w-5 h-5 text-amber-400" />
-            <h3 className="font-bold text-base">
-              {studentToEdit ? 'Edit Student Record' : 'Add New Student Record'}
-            </h3>
+            <div>
+              <h3 className="font-bold text-base">
+                {studentToEdit ? 'Edit Student Record' : 'Add New Student Record'}
+              </h3>
+              <p className="text-xs text-amber-400/90 font-medium">
+                {selectedDeptObj?.name || 'Secondary & Jr. College'}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -154,8 +213,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+        {/* Form Body with pt-5 scroll padding */}
+        <form onSubmit={handleSubmit} className="p-6 pt-5 space-y-4 max-h-[82vh] overflow-y-auto">
           {error && (
             <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -163,8 +222,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
             </div>
           )}
 
-          {/* Standard 2-Column Responsive Form Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Standard 2-Column Responsive Form Grid with pt-1 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             {/* Student Full Name */}
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
@@ -176,6 +235,20 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 value={formData.student_name}
                 onChange={(e) => setFormData({ ...formData, student_name: e.target.value })}
                 placeholder="e.g. Aarav Rahul Deshmukh"
+                className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
+              />
+            </div>
+
+            {/* Parent / Guardian Name (Optional) */}
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                Father / Guardian Full Name (Optional)
+              </label>
+              <input
+                type="text"
+                value={formData.parent_name || ''}
+                onChange={(e) => setFormData({ ...formData, parent_name: e.target.value })}
+                placeholder="e.g. Rahul Anandrao Deshmukh"
                 className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
               />
             </div>
@@ -284,17 +357,17 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
               />
             </div>
 
-            {/* Class */}
+            {/* Dynamic Class Selector */}
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Class <span className="text-red-500">*</span>
+                Class / Standard <span className="text-red-500">*</span>
               </label>
               <select
                 value={formData.class}
                 onChange={(e) => setFormData({ ...formData, class: e.target.value })}
                 className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition bg-white"
               >
-                {AVAILABLE_CLASSES.map((cls) => (
+                {availableClassList.map((cls) => (
                   <option key={cls} value={cls}>
                     {cls}
                   </option>
@@ -377,3 +450,4 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     </div>
   );
 };
+

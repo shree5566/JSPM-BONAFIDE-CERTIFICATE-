@@ -71,6 +71,17 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
 
           {/* Grid of Student Details */}
           <div className="grid grid-cols-2 gap-3 text-xs">
+            {(student.father_name || student.parent_name || (student as any).fatherName) && (
+              <div className="col-span-2 p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
+                <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
+                  Father / Guardian Full Name
+                </span>
+                <span className="font-bold text-slate-900 text-sm block">
+                  {student.father_name || student.parent_name || (student as any).fatherName}
+                </span>
+              </div>
+            )}
+
             <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
               <span className="text-slate-400 font-bold uppercase tracking-wider block text-[10px]">
                 Class & Division

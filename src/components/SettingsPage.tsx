@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { CertificateSettings, SchoolSettings, User } from '../types';
+import { CertificateSettings, Department, SchoolSettings, User } from '../types';
 import { firebaseDbService } from '../lib/firebase';
 import { compressAndResizeImage } from '../lib/imageUtils';
 import { DEFAULT_LOGO_DATA_URL } from '../lib/defaultLogo';
+import { PRELOADED_DEPARTMENTS } from '../constants/departments';
 import { useAuth } from '../context/AuthContext';
 import { CertificateCustomizerPanel } from './CertificateCustomizerPanel';
+import { AddEditDepartmentModal } from './AddEditDepartmentModal';
+import { SecurityAudit } from './SecurityAudit';
 import {
   Settings as SettingsIcon,
   School,
@@ -22,6 +25,7 @@ import {
   FileDown,
   RotateCw,
   Eye,
+  EyeOff,
   Sliders,
   Users as UsersIcon,
   UserPlus,
@@ -32,12 +36,19 @@ import {
   RefreshCw,
   Lock,
   Sparkles,
+  Building2,
+  Plus,
+  Edit2,
+  Shield,
+  MapPin,
+  FileSignature,
 } from 'lucide-react';
 
 interface SettingsPageProps {
   settings: SchoolSettings;
   onSettingsSaved: (updated: SchoolSettings) => void;
   onDataWiped?: () => void;
+  onWipeDepartment?: (departmentId: string, departmentName: string) => Promise<void>;
   onNavigateToStudents?: () => void;
   onNavigateToGenerate?: () => void;
 }
@@ -46,6 +57,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   onSettingsSaved,
   onDataWiped,
+  onWipeDepartment,
   onNavigateToStudents,
   onNavigateToGenerate,
 }) => {
@@ -56,7 +68,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [compressingLogo, setCompressingLogo] = useState(false);
   const [compressingSig, setCompressingSig] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<'general' | 'customizer' | 'users' | 'security'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'departments' | 'customizer' | 'users' | 'security'>('general');
+
+  // Department Management State
+  const [isAddEditDeptOpen, setIsAddEditDeptOpen] = useState(false);
+  const [deptToEdit, setDeptToEdit] = useState<Department | null>(null);
+  const [deletingDeptId, setDeletingDeptId] = useState<string | null>(null);
+  const [showPinMap, setShowPinMap] = useState<Record<string, boolean>>({});
 
   // User Management State
   const [usersList, setUsersList] = useState<User[]>([]);
@@ -76,6 +94,87 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   useEffect(() => {
     setFormData(settings);
   }, [settings]);
+
+  const currentDepts =
+    formData.departments && formData.departments.length > 0
+      ? formData.departments
+      : PRELOADED_DEPARTMENTS;
+
+  const handleOpenAddDept = () => {
+    setDeptToEdit(null);
+    setIsAddEditDeptOpen(true);
+  };
+
+  const handleOpenEditDept = (dept: Department) => {
+    setDeptToEdit(dept);
+    setIsAddEditDeptOpen(true);
+  };
+
+  const handleSaveDept = async (savedDept: Department) => {
+    const existingIndex = currentDepts.findIndex((d) => d.id === savedDept.id);
+    let updatedDepts: Department[];
+    if (existingIndex >= 0) {
+      updatedDepts = currentDepts.map((d) => (d.id === savedDept.id ? savedDept : d));
+    } else {
+      updatedDepts = [...currentDepts, savedDept];
+    }
+    const updatedSettings: SchoolSettings = {
+      ...formData,
+      departments: updatedDepts,
+    };
+    try {
+      await firebaseDbService.saveSettings(updatedSettings);
+      setFormData(updatedSettings);
+      onSettingsSaved(updatedSettings);
+      setMessage({
+        type: 'success',
+        text: `Department "${savedDept.name}" saved successfully with custom logo and credentials!`,
+      });
+    } catch (err) {
+      console.error('Error saving department:', err);
+      setMessage({
+        type: 'error',
+        text: 'Failed to save department configuration.',
+      });
+    }
+  };
+
+  const handleDeleteDept = async (dept: Department) => {
+    if (dept.isDefault) {
+      alert('Default system departments cannot be deleted, but you can freely edit their name, designation, address, and logo.');
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to remove department "${dept.name}"?`)) {
+      return;
+    }
+    setDeletingDeptId(dept.id);
+    try {
+      const updatedDepts = currentDepts.filter((d) => d.id !== dept.id);
+      const updatedSettings: SchoolSettings = {
+        ...formData,
+        departments: updatedDepts,
+      };
+      await firebaseDbService.saveSettings(updatedSettings);
+      setFormData(updatedSettings);
+      onSettingsSaved(updatedSettings);
+      setMessage({
+        type: 'success',
+        text: `Department "${dept.name}" removed successfully.`,
+      });
+    } catch (err) {
+      console.error('Error deleting department:', err);
+      setMessage({
+        type: 'error',
+        text: 'Failed to delete department.',
+      });
+    } finally {
+      setDeletingDeptId(null);
+    }
+  };
+
+  const toggleShowPin = (deptId: string) => {
+    setShowPinMap((prev) => ({ ...prev, [deptId]: !prev[deptId] }));
+  };
 
   // Load Users when User Management tab is selected
   const loadUsers = async () => {
@@ -281,28 +380,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
-  const handleExecuteWipeAll = async () => {
-    const confirmWipe = window.confirm(
-      'WARNING: This will permanently wipe all test students, all issued/tested certificates, reset sequence counters to 0, and set the starting academic year to 2026-27. Authorized staff users will be preserved. Proceed?'
-    );
-    if (!confirmWipe) return;
-
+  const handleWipeDepartment = async (departmentId: string, departmentName: string) => {
     setWipingData(true);
     setMessage(null);
     try {
-      if (onDataWiped) {
-        await onDataWiped();
+      if (onWipeDepartment) {
+        await onWipeDepartment(departmentId, departmentName);
       } else {
-        await firebaseDbService.wipeAllData('2026-27');
+        await firebaseDbService.wipeDepartmentData(departmentId, '2026-27');
       }
-      setFormData((prev) => ({ ...prev, academic_year: '2026-27' }));
       setMessage({
         type: 'success',
-        text: 'Database wiped clean! All test certificates & student records deleted. Starting academic year set to 2026-27.',
+        text: `Clean Slate reset complete for "${departmentName}"! Students and certificate records were cleared, and sequence counter was reset to #001 for 2026-27.`,
       });
     } catch (err) {
-      console.error('Wipe error:', err);
-      setMessage({ type: 'error', text: 'Failed to wipe database records.' });
+      console.error('Wipe department error:', err);
+      setMessage({ type: 'error', text: `Failed to wipe records for "${departmentName}".` });
+      throw err;
     } finally {
       setWipingData(false);
     }
@@ -434,6 +528,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           >
             <School className="w-3.5 h-3.5" />
             <span>School Profile</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('departments')}
+            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
+              activeTab === 'departments'
+                ? 'bg-white text-indigo-900 shadow-xs font-bold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Departments & Campuses</span>
           </button>
           <button
             type="button"
@@ -1041,7 +1147,155 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </form>
       )}
 
-      {/* Tab 2: Certificate Customizer & Live Typography Controls */}
+      {/* Tab 2: Departments & Campuses (Multi-Department Management) */}
+      {activeTab === 'departments' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-indigo-600" />
+                  <span>Institutional Departments & Multi-Campus Registry</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Configure department-specific headers, campus addresses, signatory designations, unique emblems, and 4-digit clerk login PINs.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenAddDept}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Department</span>
+              </button>
+            </div>
+
+            {/* Department Cards Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {currentDepts.map((dept) => (
+                <div
+                  key={dept.id}
+                  className="bg-slate-50/70 border border-slate-200 rounded-2xl p-5 hover:border-slate-300 transition shadow-2xs flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    {/* Header Row: Logo, Name & Badge */}
+                    <div className="flex items-start gap-3">
+                      {dept.logoUrl || formData.logo_url ? (
+                        <img
+                          src={dept.logoUrl || formData.logo_url}
+                          alt={`${dept.name} Logo`}
+                          className="w-12 h-12 object-contain bg-white rounded-xl p-1 border border-slate-200 shrink-0"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-base shrink-0 border border-indigo-200">
+                          {dept.prefix || 'DEPT'}
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-xs font-bold text-slate-900 leading-snug">
+                            {dept.name}
+                          </h4>
+                          <span
+                            className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                              dept.isDefault
+                                ? 'bg-slate-200 text-slate-700'
+                                : 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                            }`}
+                          >
+                            {dept.isDefault ? 'Default' : 'Custom'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono mt-1">
+                          <span className="bg-amber-100/70 text-amber-900 px-1.5 py-0.5 rounded font-bold">
+                            Prefix: {dept.prefix}
+                          </span>
+                          <span className="text-slate-400">•</span>
+                          <span className="text-slate-600">ID: {dept.id}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Metadata summary */}
+                    <div className="space-y-1.5 text-xs text-slate-700 pt-1 border-t border-slate-200/60">
+                      <div className="flex items-start gap-2">
+                        <FileSignature className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+                        <span className="text-slate-600">
+                          Signatory:{' '}
+                          <strong className="text-slate-900 font-medium">
+                            {dept.designation || 'PRINCIPAL / HEAD MASTER'}
+                          </strong>
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+                        <span className="text-slate-600 truncate">
+                          Address: {dept.address || 'Campus Address not set'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <div className="flex items-center gap-2">
+                          <KeyRound className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                          <span className="text-slate-600">Access PIN:</span>
+                          <span className="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
+                            {showPinMap[dept.id] ? dept.pin || '5577' : '••••'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleShowPin(dept.id)}
+                            className="text-slate-400 hover:text-slate-600 p-0.5"
+                            title={showPinMap[dept.id] ? 'Hide PIN' : 'Show PIN'}
+                          >
+                            {showPinMap[dept.id] ? (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions Footer */}
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/60">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditDept(dept)}
+                      className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-xl text-xs font-semibold shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Edit Details & Logo</span>
+                    </button>
+
+                    {!dept.isDefault && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDept(dept)}
+                        disabled={deletingDeptId === dept.id}
+                        className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Delete custom department"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Certificate Customizer & Live Typography Controls */}
       {activeTab === 'customizer' && (
         <CertificateCustomizerPanel
           settings={formData}
@@ -1420,110 +1674,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Tab 3: Security & Database Audit */}
       {activeTab === 'security' && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="w-6 h-6 text-emerald-600" />
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">
-                  System Security & Database Zero-Trust Audit
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Comprehensive audit of database rules, authentication boundaries, and data protections.
-                </p>
-              </div>
-            </div>
-
-            <span className="px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-bold flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>All Security Checks Passed</span>
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Audit Card 1 */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">
-                  Public Registration Disabled
-                </h4>
-              </div>
-              <p className="text-xs text-slate-600">
-                Visitor registration and public sign-ups are strictly blocked. Only administrators can authorize staff accounts inside this secure dashboard.
-              </p>
-            </div>
-
-            {/* Audit Card 2 */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">
-                  Firestore Security Rules Enforced
-                </h4>
-              </div>
-              <p className="text-xs text-slate-600">
-                Zero-Trust security rules are deployed at the database layer. Unauthenticated reads/writes are completely rejected.
-              </p>
-            </div>
-
-            {/* Audit Card 3 */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">
-                  Role-Based Access Control (RBAC)
-                </h4>
-              </div>
-              <p className="text-xs text-slate-600">
-                Admin role enforces full configuration and user authority. Staff role is restricted to student records and certificate generation.
-              </p>
-            </div>
-
-            {/* Audit Card 4 */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">
-                  Atomic Numbering & Snapshot Integrity
-                </h4>
-              </div>
-              <p className="text-xs text-slate-600">
-                Certificate generation utilizes Firestore atomic transactions per academic year to guarantee strict non-repeating sequence numbering.
-              </p>
-            </div>
-          </div>
-
-          {/* Database Wipe & Production Clean Slate Maintenance Card */}
-          <div className="p-5 rounded-2xl border border-red-200 bg-red-50/40 space-y-3 mt-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Trash2 className="w-4 h-4 text-red-600" />
-                  <h4 className="font-bold text-xs text-red-950 uppercase tracking-wider">
-                    Clean Slate Database Reset & Starting Academic Year (2026-27)
-                  </h4>
-                </div>
-                <p className="text-xs text-red-800 leading-relaxed">
-                  Permanently wipe all tested student admissions and test bonafide certificate records from Firestore.
-                  Resets the sequential certificate counter to <strong className="font-mono text-red-900">#001</strong> and sets the default academic year to <strong className="font-mono text-red-900">2026-27</strong>.
-                  Staff accounts and school settings are preserved.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleExecuteWipeAll}
-                disabled={wipingData}
-                className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${wipingData ? 'animate-spin' : ''}`} />
-                <span>{wipingData ? 'Wiping Database...' : 'Wipe Records & Set 2026-27'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <SecurityAudit
+          departments={currentDepts}
+          onWipeDepartment={handleWipeDepartment}
+          wipingData={wipingData}
+        />
       )}
+
+      {/* Add / Edit Department Modal */}
+      <AddEditDepartmentModal
+        isOpen={isAddEditDeptOpen}
+        onClose={() => setIsAddEditDeptOpen(false)}
+        onSave={handleSaveDept}
+        departmentToEdit={deptToEdit}
+        existingDepartments={currentDepts}
+      />
     </div>
   );
 };

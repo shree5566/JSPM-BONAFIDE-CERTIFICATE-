@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Student, SchoolSettings, Certificate, SerialSuggestionInfo } from '../types';
+import { Student, SchoolSettings, Certificate, SerialSuggestionInfo, Department } from '../types';
 import { ACADEMIC_YEARS } from '../lib/initialData';
+import { PRELOADED_DEPARTMENTS } from '../constants/departments';
 import { firebaseDbService } from '../lib/firebase';
 import { CertificatePreview } from './CertificatePreview';
 import { downloadCertificatePdf, triggerCertificatePrint } from '../lib/pdfUtils';
@@ -32,7 +33,11 @@ import { useAuth } from '../context/AuthContext';
 
 interface GenerateBonafidePageProps {
   students: Student[];
+  certificates?: Certificate[];
   settings: SchoolSettings;
+  activeDepartmentId?: string;
+  activeDepartment?: Department;
+  departments?: Department[];
   preSelectedStudentId?: string | null;
   onNavigateToHistory: () => void;
   onNavigateToStudents: () => void;
@@ -41,7 +46,11 @@ interface GenerateBonafidePageProps {
 
 export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
   students,
+  certificates = [],
   settings,
+  activeDepartmentId,
+  activeDepartment,
+  departments,
   preSelectedStudentId,
   onNavigateToHistory,
   onNavigateToStudents,
@@ -58,6 +67,30 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
     () => new Date().toISOString().split('T')[0]
   );
   const [academicYear, setAcademicYear] = useState<string>(settings.academic_year || '2026-27');
+  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'mr'>('en');
+
+  // Determine active department and prefix
+  const currentDeptId = activeDepartmentId || selectedStudent?.departmentId || user?.departmentId || 'sec_jr';
+  const currentDept = activeDepartment || 
+    departments?.find((d) => d.id === currentDeptId) || 
+    settings.departments?.find((d) => d.id === currentDeptId) || 
+    PRELOADED_DEPARTMENTS.find((d) => d.id === currentDeptId);
+  const currentPrefix = (currentDept?.prefix || settings.certificate_prefix || 'BON').trim();
+
+  // Filter certificates strictly for current department and academic year
+  const currentDeptCerts = useMemo(() => {
+    const list = certificates || [];
+    return list.filter((c) => {
+      const certDept = c.departmentId || (c as any).department_id || 'sec_jr';
+      const certYear = c.academic_year || (c as any).academicYear;
+      return certDept === currentDeptId && certYear === academicYear;
+    });
+  }, [certificates, currentDeptId, academicYear]);
+
+  // Find highest existing numerical sequence for this department & academic year
+  const highestSeq = useMemo(() => {
+    return currentDeptCerts.reduce((max, c) => Math.max(max, c.sequence_number || (c as any).sequenceNumber || 0), 0);
+  }, [currentDeptCerts]);
 
   // Serial Number Suggestion State
   const [suggestionInfo, setSuggestionInfo] = useState<SerialSuggestionInfo | null>(null);
@@ -71,26 +104,28 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
   // Generated Certificate result state
   const [generatedCertificate, setGeneratedCertificate] = useState<Certificate | null>(null);
 
-  // Load and refresh serial number suggestions
+  // Load and refresh serial number suggestions strictly for active department
   const fetchSerialSuggestions = useCallback(async (forcedYear?: string) => {
     const yr = forcedYear || academicYear;
     setIsLoadingSuggestion(true);
     try {
       const info = await firebaseDbService.getSerialSuggestionInfo(
         yr,
-        settings.certificate_prefix || 'BON'
+        currentPrefix,
+        currentDeptId,
+        certificates
       );
       setSuggestionInfo(info);
       // Auto-set the suggested serial if not in manual mode or if empty
       if (!isManualSerial || !selectedSerial) {
-        setSelectedSerial(info.nextSerial);
+        setSelectedSerial(info.nextSerial || (highestSeq > 0 ? highestSeq + 1 : 1));
       }
     } catch (err) {
       console.error('Error fetching serial suggestions:', err);
     } finally {
       setIsLoadingSuggestion(false);
     }
-  }, [academicYear, settings.certificate_prefix, isManualSerial, selectedSerial]);
+  }, [academicYear, currentPrefix, currentDeptId, certificates, isManualSerial, selectedSerial, highestSeq]);
 
   // Handle pre-selected student if passed
   useEffect(() => {
@@ -106,21 +141,21 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
     }
   }, [preSelectedStudentId, students, fetchSerialSuggestions]);
 
-  // Update suggestions whenever academic year or prefix changes
+  // Update suggestions whenever academic year or prefix or department changes
   useEffect(() => {
     fetchSerialSuggestions(academicYear);
-  }, [academicYear, settings.certificate_prefix, fetchSerialSuggestions, generatedCertificate]);
+  }, [academicYear, currentPrefix, currentDeptId, fetchSerialSuggestions, generatedCertificate]);
 
   // Compute live certificate number preview based on current prefix, academic year, and chosen serial
-  const currentPrefix = (settings.certificate_prefix || 'BON').trim().toUpperCase();
   const numericSerial = typeof selectedSerial === 'number' ? selectedSerial : parseInt(String(selectedSerial).trim(), 10);
   
   const livePreviewCertNumber = useMemo(() => {
     if (numericSerial && !isNaN(numericSerial) && numericSerial > 0) {
-      return `${currentPrefix}/${academicYear}/${String(numericSerial).padStart(3, '0')}`;
+      return firebaseDbService.formatCertNumber(currentPrefix, academicYear, numericSerial);
     }
-    return suggestionInfo?.formattedCertNumber || `${currentPrefix}/${academicYear}/001`;
-  }, [numericSerial, currentPrefix, academicYear, suggestionInfo]);
+    const defaultSeq = suggestionInfo?.nextSerial || (highestSeq > 0 ? highestSeq + 1 : 1);
+    return firebaseDbService.formatCertNumber(currentPrefix, academicYear, defaultSeq);
+  }, [numericSerial, currentPrefix, academicYear, suggestionInfo, highestSeq]);
 
   // Conflict / Availability Check for chosen serial
   const serialStatus = useMemo(() => {
@@ -213,10 +248,21 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
       return;
     }
 
-    // Disallow overwriting an active certificate unless resolved
-    if (serialStatus.status === 'taken') {
-      setError(`Cannot issue: Serial #${numericSerial} is already assigned. Please use suggested serial #${suggestionInfo?.nextSerial || 1}.`);
-      return;
+    // Double check active non-cancelled certificates in this department to prevent duplicate issuance
+    const activeUsedSeqs = new Set(
+      currentDeptCerts
+        .filter((c) => c.status !== 'Cancelled')
+        .map((c) => c.sequence_number || (c as any).sequenceNumber)
+    );
+
+    let finalSerial = numericSerial;
+    if (activeUsedSeqs.has(numericSerial)) {
+      let candidate = Math.max(highestSeq, numericSerial) + 1;
+      while (activeUsedSeqs.has(candidate)) {
+        candidate++;
+      }
+      finalSerial = candidate;
+      setSelectedSerial(finalSerial);
     }
 
     setIsGenerating(true);
@@ -230,12 +276,23 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
         academicYear,
         staffName,
         currentPrefix,
-        numericSerial
+        finalSerial,
+        {
+          departmentId: currentDeptId,
+          department_name: currentDept?.name,
+          department_address: currentDept?.address,
+          designation: currentDept?.designation,
+          language: selectedLanguage,
+        }
       );
 
       setGeneratedCertificate(createdCert);
       onCertificateGenerated(createdCert);
-      // Refresh suggestions for subsequent generation
+
+      // Immediately prepare next serial in the sequence without requiring full reload
+      const nextConsecutive = finalSerial + 1;
+      setSelectedSerial(nextConsecutive);
+      setIsManualSerial(false);
       fetchSerialSuggestions(academicYear);
     } catch (err: unknown) {
       console.error('Certificate generation error:', err);
@@ -287,10 +344,10 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
     setSelectedStudent(null);
     setSearchQuery('');
     setError(null);
-    if (suggestionInfo) {
-      setSelectedSerial(suggestionInfo.nextSerial);
-    }
+    const nextConsecutive = (typeof selectedSerial === 'number' ? selectedSerial : parseInt(String(selectedSerial), 10)) || (suggestionInfo?.nextSerial ? suggestionInfo.nextSerial : highestSeq + 1);
+    setSelectedSerial(nextConsecutive || 1);
     setIsManualSerial(false);
+    fetchSerialSuggestions(academicYear);
   };
 
   // If a certificate was just generated, show the on-screen preview immediately!
@@ -354,16 +411,42 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
 
         {/* Live On-Screen Certificate Preview Component */}
         <div className="space-y-3">
-          <div className="no-print flex items-center justify-between px-2">
+          <div className="no-print flex items-center justify-between px-2 flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <Eye className="w-4 h-4 text-slate-600" />
               <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
                 Official Bonafide Certificate Preview (A4 Portrait Layout)
               </h4>
             </div>
-            <span className="text-[11px] text-slate-500 font-medium">
-              A4 Format: 210 x 297 mm
-            </span>
+
+            {/* Language toggle for generated certificate */}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-slate-500 font-medium">Preview Language:</span>
+              <div className="flex items-center bg-white p-0.5 rounded-lg border border-slate-200 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLanguage('en')}
+                  className={`px-2.5 py-0.5 rounded text-xs font-bold transition cursor-pointer ${
+                    selectedLanguage === 'en'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLanguage('mr')}
+                  className={`px-2.5 py-0.5 rounded text-xs font-bold transition cursor-pointer ${
+                    selectedLanguage === 'mr'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  मराठी
+                </button>
+              </div>
+            </div>
           </div>
 
           <div id="certificate-print-root" className="bg-slate-100/60 p-4 sm:p-8 rounded-2xl border border-slate-200 shadow-inner">
@@ -372,6 +455,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
               certificate={generatedCertificate}
               settings={settings}
               customizer={settings.certificate_settings || settings.customizer}
+              languageOverride={selectedLanguage}
             />
           </div>
         </div>
@@ -589,8 +673,8 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                   </div>
                 </div>
 
-                {/* Form inputs for Certificate Date & Academic Year */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Form inputs for Certificate Date, Academic Year & Language */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {/* Certificate Date */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-900 block">
@@ -629,7 +713,41 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                       ))}
                     </select>
                     <p className="text-[10px] text-slate-500">
-                      Maintains independent serial sequence per year
+                      Sequential sequence per year
+                    </p>
+                  </div>
+
+                  {/* Template Language */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-900 block">
+                      Template Language *
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLanguage('en')}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition cursor-pointer text-center ${
+                          selectedLanguage === 'en'
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        English
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLanguage('mr')}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition cursor-pointer text-center ${
+                          selectedLanguage === 'mr'
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        मराठी
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      English or Marathi wording
                     </p>
                   </div>
                 </div>

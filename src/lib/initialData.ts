@@ -1,5 +1,6 @@
 import { CertificateSettings, DEFAULT_CERTIFICATE_SETTINGS, SchoolSettings, Student } from '../types';
 import { DEFAULT_LOGO_DATA_URL } from './defaultLogo';
+import { PRELOADED_DEPARTMENTS, MASTER_ADMIN_PIN } from '../constants/departments';
 
 export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   id: 'default',
@@ -11,6 +12,8 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   principalName: '',
   designation: 'PRINCIPAL / HEAD MASTER',
   department_name: 'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati',
+  departments: PRELOADED_DEPARTMENTS,
+  master_pin: MASTER_ADMIN_PIN,
   logo_url: DEFAULT_LOGO_DATA_URL,
   signature_url: 'https://images.unsplash.com/photo-1600132806370-bf17e65e942f?w=200&auto=format&fit=crop&q=80',
   watermark_enabled: true,

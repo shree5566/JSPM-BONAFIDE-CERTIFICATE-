@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { Header } from './components/Header';
@@ -9,11 +9,13 @@ import { SettingsPage } from './components/SettingsPage';
 import { GenerateBonafidePage } from './components/GenerateBonafidePage';
 import { CertificateHistoryPage } from './components/CertificateHistoryPage';
 import { StudentFormModal } from './components/StudentFormModal';
+import { BulkStudentImportModal } from './components/BulkStudentImportModal';
 import { StudentViewModal } from './components/StudentViewModal';
 import { CertificateViewModal } from './components/CertificateViewModal';
 import { Certificate, SchoolSettings, Student } from './types';
 import { firebaseDbService } from './lib/firebase';
 import { DEFAULT_SCHOOL_SETTINGS } from './lib/initialData';
+import { PRELOADED_DEPARTMENTS } from './constants/departments';
 
 function MainLayout() {
   const { user, loading: authLoading } = useAuth();
@@ -26,12 +28,23 @@ function MainLayout() {
   const [settings, setSettings] = useState<SchoolSettings>(DEFAULT_SCHOOL_SETTINGS);
   const [dataLoading, setDataLoading] = useState(true);
 
+  // Active department selection
+  const [activeDepartmentId, setActiveDepartmentId] = useState<string>('sec_jr');
+
   // Modals state
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [studentToEdit, setStudentToEdit] = useState<Student | null>(null);
   const [studentToView, setStudentToView] = useState<Student | null>(null);
   const [certificateToView, setCertificateToView] = useState<Certificate | null>(null);
   const [preSelectedStudentId, setPreSelectedStudentId] = useState<string | null>(null);
+
+  // Sync active department with user profile if clerk
+  useEffect(() => {
+    if (user?.role === 'clerk' && user.departmentId) {
+      setActiveDepartmentId(user.departmentId);
+    }
+  }, [user]);
 
   // Fetch initial data
   const loadData = useCallback(async () => {
@@ -51,6 +64,23 @@ function MainLayout() {
       setDataLoading(false);
     }
   }, []);
+
+  const handleWipeDepartmentData = async (departmentId: string, departmentName: string) => {
+    setDataLoading(true);
+    try {
+      await firebaseDbService.wipeDepartmentData(departmentId, '2026-27');
+      // Optimistically update in-memory state
+      setStudents((prev) => prev.filter((s) => (s.departmentId || (s as any).department_id || 'sec_jr') !== departmentId));
+      setCertificates((prev) => prev.filter((c) => (c.departmentId || (c as any).department_id || 'sec_jr') !== departmentId));
+      // Re-fetch all data to verify exact Firestore state
+      await loadData();
+    } catch (err) {
+      console.error(`Wipe department error for ${departmentName}:`, err);
+      throw err;
+    } finally {
+      setDataLoading(false);
+    }
+  };
 
   const handleWipeData = async () => {
     setDataLoading(true);
@@ -74,15 +104,56 @@ function MainLayout() {
     }
   }, [user, loadData]);
 
+  // Department-filtered lists
+  const isClerk = user?.role === 'clerk' || (user?.role !== 'admin' && !!user);
+  const clerkDept = user?.departmentId || 'sec_jr';
+  const effectiveDeptId = isClerk ? clerkDept : (activeDepartmentId || 'sec_jr');
+
+  const depts = settings.departments && settings.departments.length > 0 ? settings.departments : PRELOADED_DEPARTMENTS;
+  const currentDept = depts.find((d) => d.id === effectiveDeptId) || depts[0];
+
+  const visibleStudents = useMemo(() => {
+    // Only allow viewing all students together if logged in as Admin AND the filter is explicitly set to "[All Departments]" ('all').
+    if (user?.role === 'admin' && activeDepartmentId === 'all') {
+      return students;
+    }
+    const targetDeptId = isClerk ? clerkDept : (activeDepartmentId || 'sec_jr');
+    return students.filter((s) => (s.departmentId || 'sec_jr') === targetDeptId);
+  }, [students, activeDepartmentId, user, isClerk, clerkDept]);
+
+  const visibleCertificates = useMemo(() => {
+    // Only allow viewing all certificates together if logged in as Admin AND the filter is explicitly set to "[All Departments]" ('all').
+    if (user?.role === 'admin' && activeDepartmentId === 'all') {
+      return certificates;
+    }
+    const targetDeptId = isClerk ? clerkDept : (activeDepartmentId || 'sec_jr');
+    return certificates.filter((c) => (c.departmentId || 'sec_jr') === targetDeptId);
+  }, [certificates, activeDepartmentId, user, isClerk, clerkDept]);
+
   // Student handlers
   const handleSaveStudent = async (studentData: Omit<Student, 'id' | 'created_at' | 'updated_at'>) => {
+    // Hardcode departmentId to prevent misfiling on creation
+    const targetDept = isClerk
+      ? clerkDept
+      : (activeDepartmentId && activeDepartmentId !== 'all' ? activeDepartmentId : (studentData.departmentId || 'sec_jr'));
+
+    const studentWithDept = {
+      ...studentData,
+      departmentId: targetDept,
+    };
+
     if (studentToEdit) {
-      const updated = await firebaseDbService.updateStudent(studentToEdit.id, studentData);
+      const updated = await firebaseDbService.updateStudent(studentToEdit.id, studentWithDept);
       setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
     } else {
-      const created = await firebaseDbService.createStudent(studentData);
+      const created = await firebaseDbService.createStudent(studentWithDept);
       setStudents((prev) => [created, ...prev]);
     }
+  };
+
+  const handleBulkImportComplete = async () => {
+    setIsBulkImportOpen(false);
+    await loadData();
   };
 
   const handleDeleteStudent = async (id: string) => {
@@ -136,7 +207,7 @@ function MainLayout() {
   }
 
   if (!user) {
-    return <LoginPage schoolName={settings.school_name} />;
+    return <LoginPage schoolName={settings.school_name} departments={depts} />;
   }
 
   return (
@@ -146,6 +217,8 @@ function MainLayout() {
         settings={settings}
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
+        activeDepartmentId={effectiveDeptId}
+        onDepartmentChange={(deptId) => setActiveDepartmentId(deptId)}
       />
 
       <div className="flex-1 flex max-w-7xl w-full mx-auto">
@@ -160,6 +233,8 @@ function MainLayout() {
           }}
           mobileOpen={mobileMenuOpen}
           setMobileOpen={setMobileMenuOpen}
+          activeDepartment={currentDept}
+          activeDepartmentName={currentDept?.name}
         />
 
         {/* Main Content Area */}
@@ -173,8 +248,8 @@ function MainLayout() {
             <>
               {currentTab === 'dashboard' && (
                 <Dashboard
-                  students={students}
-                  certificates={certificates}
+                  students={visibleStudents}
+                  certificates={visibleCertificates}
                   settings={settings}
                   setCurrentTab={setCurrentTab}
                   onOpenAddModal={handleOpenAdd}
@@ -185,19 +260,27 @@ function MainLayout() {
 
               {currentTab === 'students' && (
                 <StudentsList
-                  students={students}
+                  students={visibleStudents}
                   onOpenAddModal={handleOpenAdd}
+                  onOpenImportModal={() => setIsBulkImportOpen(true)}
                   onEditStudent={handleOpenEdit}
                   onViewStudent={handleOpenView}
                   onDeleteStudent={handleDeleteStudent}
                   onGenerateBonafide={handleGenerateBonafideFromStudent}
+                  activeDepartmentName={currentDept?.name}
+                  activeDepartmentId={effectiveDeptId}
+                  isClerkSession={isClerk}
                 />
               )}
 
               {currentTab === 'generate' && (
                 <GenerateBonafidePage
-                  students={students}
+                  students={visibleStudents}
+                  certificates={certificates}
                   settings={settings}
+                  activeDepartmentId={effectiveDeptId}
+                  activeDepartment={currentDept}
+                  departments={depts}
                   preSelectedStudentId={preSelectedStudentId}
                   onNavigateToHistory={() => setCurrentTab('history')}
                   onNavigateToStudents={() => setCurrentTab('students')}
@@ -207,7 +290,7 @@ function MainLayout() {
 
               {currentTab === 'history' && (
                 <CertificateHistoryPage
-                  certificates={certificates}
+                  certificates={visibleCertificates}
                   settings={settings}
                   onViewCertificate={(cert) => setCertificateToView(cert)}
                   onCancelCertificate={handleCancelCertificate}
@@ -220,6 +303,7 @@ function MainLayout() {
                   settings={settings}
                   onSettingsSaved={(updated) => setSettings(updated)}
                   onDataWiped={handleWipeData}
+                  onWipeDepartment={handleWipeDepartmentData}
                   onNavigateToStudents={() => setCurrentTab('students')}
                   onNavigateToGenerate={() => setCurrentTab('generate')}
                 />
@@ -236,6 +320,17 @@ function MainLayout() {
         onSave={handleSaveStudent}
         studentToEdit={studentToEdit}
         currentAcademicYear={settings.academic_year}
+        activeDepartmentId={effectiveDeptId === 'all' ? 'sec_jr' : effectiveDeptId}
+        departments={depts}
+        isClerkSession={isClerk}
+      />
+
+      {/* Bulk CSV Import Modal */}
+      <BulkStudentImportModal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        targetDepartment={currentDept}
+        onImportComplete={handleBulkImportComplete}
       />
 
       {/* Student View Details Modal */}

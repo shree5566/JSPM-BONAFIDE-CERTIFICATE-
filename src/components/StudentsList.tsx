@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Student } from '../types';
 import { useAuth } from '../context/AuthContext';
-import { AVAILABLE_CLASSES, ACADEMIC_YEARS } from '../lib/initialData';
+import { ACADEMIC_YEARS } from '../lib/initialData';
+import { ALL_AVAILABLE_CLASSES, getDepartmentClasses } from '../constants/departments';
 import {
   Users,
   Search,
@@ -21,19 +22,27 @@ import {
 interface StudentsListProps {
   students: Student[];
   onOpenAddModal: () => void;
+  onOpenImportModal?: () => void;
   onEditStudent: (student: Student) => void;
   onViewStudent: (student: Student) => void;
   onDeleteStudent: (id: string) => Promise<void>;
   onGenerateBonafide?: (student: Student) => void;
+  activeDepartmentName?: string;
+  activeDepartmentId?: string;
+  isClerkSession?: boolean;
 }
 
 export const StudentsList: React.FC<StudentsListProps> = ({
   students,
   onOpenAddModal,
+  onOpenImportModal,
   onEditStudent,
   onViewStudent,
   onDeleteStudent,
   onGenerateBonafide,
+  activeDepartmentName,
+  activeDepartmentId,
+  isClerkSession = false,
 }) => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -42,6 +51,20 @@ export const StudentsList: React.FC<StudentsListProps> = ({
   const [classFilter, setClassFilter] = useState('');
   const [academicYearFilter, setAcademicYearFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+
+  const deptClasses = useMemo(() => {
+    return getDepartmentClasses(activeDepartmentId);
+  }, [activeDepartmentId]);
+
+  const filterClasses = useMemo(() => {
+    return Array.from(
+      new Set([
+        ...deptClasses,
+        ...students.map((s) => s.class).filter(Boolean),
+      ])
+    );
+  }, [deptClasses, students]);
 
   // Delete modal confirmation state
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
@@ -63,10 +86,11 @@ export const StudentsList: React.FC<StudentsListProps> = ({
       const matchesClass = !classFilter || student.class === classFilter;
       const matchesYear = !academicYearFilter || student.academic_year === academicYearFilter;
       const matchesStatus = !statusFilter || student.status === statusFilter;
+      const matchesDept = !deptFilter || (student.departmentId || 'sec_jr') === deptFilter;
 
-      return matchesSearch && matchesClass && matchesYear && matchesStatus;
+      return matchesSearch && matchesClass && matchesYear && matchesStatus && matchesDept;
     });
-  }, [students, search, classFilter, academicYearFilter, statusFilter]);
+  }, [students, search, classFilter, academicYearFilter, statusFilter, deptFilter]);
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -86,30 +110,51 @@ export const StudentsList: React.FC<StudentsListProps> = ({
     setClassFilter('');
     setAcademicYearFilter('');
     setStatusFilter('');
+    setDeptFilter('');
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Header & Add Button */}
+      {/* Top Header & Add/Import Buttons */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 border border-slate-200 rounded-2xl shadow-xs">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Users className="w-6 h-6 text-slate-800" />
-            <span>Student Management</span>
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+              <Users className="w-6 h-6 text-slate-800" />
+              <span>Student Register & Management</span>
+            </h2>
+            {activeDepartmentName && (
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                {activeDepartmentName}
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-500 mt-0.5">
             Total records enrolled: <strong className="text-slate-800">{students.length}</strong> • Filtered: <strong className="text-slate-800">{filteredStudents.length}</strong>
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenAddModal}
-          className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>Add New Student</span>
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          {onOpenImportModal && (
+            <button
+              type="button"
+              onClick={onOpenImportModal}
+              className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-xl text-xs font-semibold shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              <span>Import CSV</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenAddModal}
+            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Add New Student</span>
+          </button>
+        </div>
       </div>
 
       {/* Search & Filter Toolbar */}
@@ -135,7 +180,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition font-medium"
             >
               <option value="">All Classes</option>
-              {AVAILABLE_CLASSES.map((cls) => (
+              {filterClasses.map((cls) => (
                 <option key={cls} value={cls}>
                   {cls}
                 </option>
@@ -215,82 +260,90 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredStudents.map((std) => (
-                  <tr key={std.id} className="hover:bg-slate-50/80 transition">
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
-                      {std.gr_number}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{std.student_name}</div>
-                      <div className="text-[11px] text-slate-500">{std.gender === 'Female' ? 'Female (Kumari)' : 'Male (Kumar)'}</div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-medium text-slate-900">{std.religion || 'Hindu'}</div>
-                      <div className="text-[11px] text-slate-500">{std.caste || 'Open'}</div>
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800">
-                      {std.class} ({std.division})
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-600 font-mono">
-                      {std.date_of_birth}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-600 font-medium font-mono">
-                      {std.academic_year}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                          std.status === 'Active'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {std.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {onGenerateBonafide && (
+                {filteredStudents.map((std) => {
+                  const fatherOrParent = std.father_name || std.parent_name || std.fatherName;
+                  return (
+                    <tr key={std.id} className="hover:bg-slate-50/80 transition">
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
+                        {std.gr_number}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900">{std.student_name}</div>
+                        {fatherOrParent ? (
+                          <div className="text-[11px] text-slate-600 font-medium">
+                            Father / Parent: {fatherOrParent}
+                          </div>
+                        ) : null}
+                        <div className="text-[11px] text-slate-500">{std.gender === 'Female' ? 'Female (Kumari)' : 'Male (Kumar)'}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-medium text-slate-900">{std.religion || 'Hindu'}</div>
+                        <div className="text-[11px] text-slate-500">{std.caste || 'Open'}</div>
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-800">
+                        {std.class} ({std.division})
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600 font-mono">
+                        {std.date_of_birth}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600 font-medium font-mono">
+                        {std.academic_year}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                            std.status === 'Active'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {std.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {onGenerateBonafide && (
+                            <button
+                              type="button"
+                              onClick={() => onGenerateBonafide(std)}
+                              title="Generate Bonafide Certificate"
+                              className="px-2 py-1 text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition cursor-pointer flex items-center gap-1"
+                            >
+                              <FileText className="w-3 h-3 text-amber-300" />
+                              <span>Bonafide</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => onGenerateBonafide(std)}
-                            title="Generate Bonafide Certificate"
-                            className="px-2 py-1 text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition cursor-pointer flex items-center gap-1"
+                            onClick={() => onViewStudent(std)}
+                            title="View Details"
+                            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                           >
-                            <FileText className="w-3 h-3 text-amber-300" />
-                            <span>Bonafide</span>
+                            <Eye className="w-4 h-4" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onViewStudent(std)}
-                          title="View Details"
-                          className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEditStudent(std)}
-                          title="Edit Student"
-                          className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        {isAdmin && (
                           <button
                             type="button"
-                            onClick={() => setDeleteTarget(std)}
-                            title="Delete Student (Admin Only)"
-                            className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                            onClick={() => onEditStudent(std)}
+                            title="Edit Student"
+                            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Edit3 className="w-4 h-4" />
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(std)}
+                              title="Delete Student (Admin Only)"
+                              className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -305,26 +358,33 @@ export const StudentsList: React.FC<StudentsListProps> = ({
             <p className="text-xs font-bold text-slate-800">No matching student records</p>
           </div>
         ) : (
-          filteredStudents.map((std) => (
-            <div key={std.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="font-mono text-[10px] font-bold bg-slate-900 text-white px-2 py-0.5 rounded-md">
-                    {std.gr_number}
+          filteredStudents.map((std) => {
+            const fatherOrParent = std.father_name || std.parent_name || std.fatherName;
+            return (
+              <div key={std.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-[10px] font-bold bg-slate-900 text-white px-2 py-0.5 rounded-md">
+                      {std.gr_number}
+                    </span>
+                    <h3 className="font-bold text-slate-900 text-sm mt-1">{std.student_name}</h3>
+                    {fatherOrParent && (
+                      <p className="text-xs text-slate-600 font-medium">
+                        Father / Parent: {fatherOrParent}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-500">{std.gender === 'Female' ? 'Female' : 'Male'} • {std.religion || 'Hindu'} - {std.caste || 'Open'}</p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      std.status === 'Active'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {std.status}
                   </span>
-                  <h3 className="font-bold text-slate-900 text-sm mt-1">{std.student_name}</h3>
-                  <p className="text-xs text-slate-500">{std.gender === 'Female' ? 'Female' : 'Male'} • {std.religion || 'Hindu'} - {std.caste || 'Open'}</p>
                 </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    std.status === 'Active'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}
-                >
-                  {std.status}
-                </span>
-              </div>
 
               <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                 <div>
@@ -377,8 +437,9 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                 )}
               </div>
             </div>
-          ))
-        )}
+          );
+        })
+      )}
       </div>
 
       {/* Delete Confirmation Modal */}

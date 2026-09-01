@@ -29,6 +29,7 @@ export const CertificateViewModal: React.FC<CertificateViewModalProps> = ({
   const [cancelReason, setCancelReason] = useState('Data correction requested / Duplicate issuance');
   const [cancelling, setCancelling] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'mr'>(certificate?.language || 'en');
 
   if (!certificate) return null;
 
@@ -105,7 +106,7 @@ export const CertificateViewModal: React.FC<CertificateViewModalProps> = ({
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 bg-slate-100/70">
           {/* Metadata Snapshot info badge */}
           <div className="no-print bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                   certificate.status === 'Issued'
@@ -124,8 +125,33 @@ export const CertificateViewModal: React.FC<CertificateViewModalProps> = ({
               </span>
             </div>
 
-            <div className="text-[11px] text-slate-500">
-              Issuer: <strong className="text-slate-700">{certificate.created_by || 'Staff'}</strong>
+            {/* Language Switcher */}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-slate-500 font-medium">Template Language:</span>
+              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLanguage('en')}
+                  className={`px-2.5 py-0.5 rounded text-xs font-bold transition cursor-pointer ${
+                    selectedLanguage === 'en'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLanguage('mr')}
+                  className={`px-2.5 py-0.5 rounded text-xs font-bold transition cursor-pointer ${
+                    selectedLanguage === 'mr'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  मराठी
+                </button>
+              </div>
             </div>
           </div>
 
@@ -137,6 +163,7 @@ export const CertificateViewModal: React.FC<CertificateViewModalProps> = ({
                 certificate={certificate}
                 settings={settings}
                 customizer={settings.certificate_settings || settings.customizer}
+                languageOverride={selectedLanguage}
                 className="shadow-lg"
               />
             </div>

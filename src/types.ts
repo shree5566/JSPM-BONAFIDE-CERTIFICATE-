@@ -1,18 +1,35 @@
 export type Gender = 'Male' | 'Female';
 export type StudentStatus = 'Active' | 'Inactive';
 
+export interface Department {
+  id: string;
+  name: string;
+  address: string;
+  prefix: string;
+  designation: string; // e.g. "PRINCIPAL / HEAD MASTER" or "PRINCIPAL"
+  pin: string; // Default: "5577"
+  logoUrl?: string; // custom logo or fallback
+  academic_year?: string;
+  classes?: string[];
+  is_default?: boolean;
+  isDefault?: boolean;
+  created_at?: string;
+}
+
 export interface Student {
   id: string;
+  departmentId?: string; // e.g. 'sec_jr' | 'college' | custom
   student_name: string;
   parent_name?: string;
   father_name?: string;
+  fatherName?: string;
   religion: string;
   caste: string;
   gr_number: string;
   gender: Gender;
   date_of_birth: string; // YYYY-MM-DD
   birth_place: string; // e.g. Sarati, Tal - Indapur, Dist - Pune
-  class: string; // e.g., '5th', '6th', '10th', '12th Science'
+  class: string; // e.g., '5th', '6th', '10th', '12th Science', 'F.Y. B.Com.'
   division: string; // e.g., 'A', 'B'
   academic_year: string; // e.g., '2026-27'
   address?: string;
@@ -62,6 +79,9 @@ export interface SchoolSettings {
   department_name?: string;
   logo_url: string;
   signature_url: string;
+  // Dynamic Multi-Department Registry
+  departments?: Department[];
+  master_pin?: string;
   // Watermark Settings
   watermark_enabled?: boolean;
   watermark_opacity?: number; // percentage, e.g. 10 for 10%
@@ -81,8 +101,11 @@ export interface User {
   email: string;
   username?: string;
   password?: string;
+  pin?: string;
   name: string;
   role: 'admin' | 'staff';
+  departmentId?: string; // locked department for clerk, 'all' or undefined for admin
+  departmentName?: string;
   status?: 'active' | 'deactivated';
   created_at?: string;
   updated_at?: string;
@@ -90,6 +113,7 @@ export interface User {
 
 export interface StudentFilterOptions {
   search: string;
+  departmentFilter?: string;
   classFilter: string;
   academicYearFilter: string;
   statusFilter: string;
@@ -102,8 +126,16 @@ export interface Certificate {
   certificate_number: string;
   sequence_number: number;
   student_id: string;
+  departmentId?: string; // 'sec_jr' | 'college' | custom
+  department_name_snapshot?: string;
+  department_address_snapshot?: string;
+  department_designation_snapshot?: string;
+  department_prefix_snapshot?: string;
+  purpose?: string; // Scholarship, Bus Pass, Admission, Bank Account, Other
+  language?: 'en' | 'mr'; // English or Marathi
   student_name_snapshot: string;
   parent_name_snapshot?: string;
+  father_name_snapshot?: string;
   religion_snapshot: string;
   caste_snapshot: string;
   gr_number_snapshot: string;

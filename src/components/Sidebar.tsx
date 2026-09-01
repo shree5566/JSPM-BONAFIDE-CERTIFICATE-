@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
+import { Department } from '../types';
 import {
   LayoutDashboard,
   Users,
@@ -18,6 +19,8 @@ interface SidebarProps {
   setCurrentTab: (tab: NavTab) => void;
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
+  activeDepartment?: Department | null;
+  activeDepartmentName?: string;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -25,6 +28,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setCurrentTab,
   mobileOpen,
   setMobileOpen,
+  activeDepartment,
+  activeDepartmentName,
 }) => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -168,8 +173,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 Active
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 leading-tight">
-              Jijamata Madhyamik Vidyalaya, Sarati
+            <p className="text-[11px] text-slate-600 font-medium leading-tight line-clamp-2" title={activeDepartment?.name || activeDepartmentName || 'School Department'}>
+              {activeDepartment?.name || activeDepartmentName || 'Jijamata Madhyamik Va Uchha Madhyamik Vidyalaya, Sarati'}
             </p>
           </div>
         </div>
