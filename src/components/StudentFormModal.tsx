@@ -35,7 +35,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     gender: 'Male' as Gender,
     date_of_birth: '2012-05-15',
     birth_place: 'Sarati, Tal - Indapur, Dist - Pune',
-    class: '8th',
+    class: '',
     division: 'A',
     academic_year: currentAcademicYear || '2026-27',
     status: 'Active' as StudentStatus,
@@ -74,7 +74,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         gender: (studentToEdit.gender === 'Female' ? 'Female' : 'Male') as Gender,
         date_of_birth: studentToEdit.date_of_birth || '2012-05-15',
         birth_place: studentToEdit.birth_place || 'Sarati, Tal - Indapur, Dist - Pune',
-        class: studentToEdit.class || '8th',
+        class: studentToEdit.class || '',
         division: studentToEdit.division || 'A',
         academic_year: studentToEdit.academic_year || currentAcademicYear || '2026-27',
         status: studentToEdit.status || 'Active',
@@ -85,7 +85,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
       });
     } else {
       const initialDept = activeDepartmentId || 'sec_jr';
-      const initialClasses = initialDept === 'college' ? COLLEGE_CLASSES : SEC_JR_CLASSES;
       setFormData({
         student_name: '',
         religion: 'Hindu',
@@ -94,7 +93,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         gender: 'Male',
         date_of_birth: '2012-05-15',
         birth_place: 'Sarati, Tal - Indapur, Dist - Pune',
-        class: initialClasses[0] || '8th',
+        class: '',
         division: 'A',
         academic_year: currentAcademicYear || '2026-27',
         status: 'Active',
@@ -367,6 +366,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 onChange={(e) => setFormData({ ...formData, class: e.target.value })}
                 className="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition bg-white"
               >
+                <option value="">-- Select Class / Standard --</option>
                 {availableClassList.map((cls) => (
                   <option key={cls} value={cls}>
                     {cls}

@@ -135,7 +135,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
       const dobRaw = (dobIdx !== -1 ? rowTokens[dobIdx] : '').trim();
       const dob = normalizeDate(dobRaw);
       const birthPlace = (birthPlaceIdx !== -1 ? rowTokens[birthPlaceIdx] : 'Sarati, Tal - Indapur, Dist - Pune').trim() || 'Sarati, Tal - Indapur, Dist - Pune';
-      const cls = (classIdx !== -1 ? rowTokens[classIdx] : (targetDepartment.id === 'college' ? 'F.Y. B.A.' : '10th')).trim() || (targetDepartment.id === 'college' ? 'F.Y. B.A.' : '10th');
+      const cls = (classIdx !== -1 ? rowTokens[classIdx] : '').trim();
       const div = (divIdx !== -1 ? rowTokens[divIdx] : 'A').trim().toUpperCase() || 'A';
       const year = (yearIdx !== -1 ? rowTokens[yearIdx] : '2026-27').trim() || '2026-27';
       const parent = parentIdx !== -1 ? (rowTokens[parentIdx] || '').trim() : '';
@@ -149,6 +149,9 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
       } else if (!gr) {
         isValid = false;
         errorReason = 'GR Number is required.';
+      } else if (!cls) {
+        isValid = false;
+        errorReason = 'Class / Standard is required.';
       } else if (seenGrInFile.has(gr.toLowerCase())) {
         isValid = false;
         errorReason = 'Duplicate GR Number in this file.';
