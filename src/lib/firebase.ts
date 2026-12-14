@@ -32,6 +32,7 @@ import { DEFAULT_SCHOOL_SETTINGS, INITIAL_STUDENTS } from './initialData';
 import { PRELOADED_DEPARTMENTS, MASTER_ADMIN_PIN } from '../constants/departments';
 import { DEFAULT_LOGO_DATA_URL } from './defaultLogo';
 import { compressAndResizeImage } from './imageUtils';
+import { normalizeCaste } from './religionUtils';
 
 // Initialize Firebase App
 export const app = initializeApp(firebaseConfig);
@@ -323,6 +324,7 @@ export const firebaseDbService = {
     const studentId = 'std-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
     const newStudent: Student = {
       ...studentData,
+      caste: normalizeCaste(studentData.caste),
       departmentId: targetDept,
       id: studentId,
       created_at: new Date().toISOString(),
@@ -365,6 +367,7 @@ export const firebaseDbService = {
       const studentId = 'std-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
       const studentRecord: Student = {
         ...data,
+        caste: normalizeCaste(data.caste),
         departmentId: targetDept,
         id: studentId,
         created_at: new Date().toISOString(),
@@ -401,6 +404,7 @@ export const firebaseDbService = {
     const current = existing.find((s) => s.id === id);
     const updatedStudent: Student = {
       ...studentData,
+      caste: normalizeCaste(studentData.caste),
       departmentId: targetDept,
       id,
       created_at: current?.created_at || new Date().toISOString(),
@@ -701,7 +705,7 @@ export const firebaseDbService = {
           parent_name_snapshot: student.parent_name || student.father_name || (student as any).fatherName || '',
           father_name_snapshot: student.father_name || student.parent_name || (student as any).fatherName || '',
           religion_snapshot: student.religion || '',
-          caste_snapshot: student.caste || '',
+          caste_snapshot: normalizeCaste(student.caste),
           gr_number_snapshot: student.gr_number || '',
           date_of_birth_snapshot: student.date_of_birth || '',
           birth_place_snapshot: student.birth_place || '',

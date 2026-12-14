@@ -5,6 +5,7 @@ import { PRELOADED_DEPARTMENTS } from '../constants/departments';
 import { firebaseDbService } from '../lib/firebase';
 import { CertificatePreview } from './CertificatePreview';
 import { downloadCertificatePdf, triggerCertificatePrint } from '../lib/pdfUtils';
+import { formatReligionCaste } from '../lib/religionUtils';
 import {
   FileText,
   Search,
@@ -570,7 +571,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                             isSelected ? 'text-slate-300' : 'text-slate-500'
                           }`}
                         >
-                          Class: {std.class} ({std.division}) • {std.religion || 'Hindu'} - {std.caste || 'Open'}
+                          Class: {std.class} ({std.division}) • {formatReligionCaste(std.religion, std.caste)}
                         </p>
                       </div>
 
@@ -663,7 +664,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
 
                     <div className="p-2.5 bg-white border border-slate-100 rounded-lg">
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Religion & Caste</span>
-                      <span className="font-bold text-slate-800">{selectedStudent.religion || 'Hindu'} - {selectedStudent.caste || 'Open'}</span>
+                      <span className="font-bold text-slate-800">{formatReligionCaste(selectedStudent.religion, selectedStudent.caste)}</span>
                     </div>
 
                     <div className="p-2.5 bg-white border border-slate-100 rounded-lg col-span-2">

@@ -2,6 +2,7 @@ import React from 'react';
 import { Student, SchoolSettings } from '../types';
 import { X, User, Calendar, MapPin, Hash, GraduationCap, School, FileText, CheckCircle2 } from 'lucide-react';
 import { formatDateDisplay } from '../lib/pdfUtils';
+import { formatReligionCaste } from '../lib/religionUtils';
 
 interface StudentViewModalProps {
   student: Student | null;
@@ -105,7 +106,7 @@ export const StudentViewModal: React.FC<StudentViewModalProps> = ({
                 Religion & Caste
               </span>
               <span className="font-bold text-slate-900 block">
-                {student.religion || 'Hindu'} — {student.caste || 'Open'}
+                {formatReligionCaste(student.religion, student.caste, ' — ')}
               </span>
             </div>
 

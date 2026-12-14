@@ -3,6 +3,7 @@ import { Student } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { ACADEMIC_YEARS } from '../lib/initialData';
 import { ALL_AVAILABLE_CLASSES, getDepartmentClasses } from '../constants/departments';
+import { normalizeCaste, formatReligionCaste } from '../lib/religionUtils';
 import {
   Users,
   Search,
@@ -278,7 +279,9 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-medium text-slate-900">{std.religion || 'Hindu'}</div>
-                        <div className="text-[11px] text-slate-500">{std.caste || 'Open'}</div>
+                        {normalizeCaste(std.caste) && (
+                          <div className="text-[11px] text-slate-500">{normalizeCaste(std.caste)}</div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-slate-800">
                         {std.class} ({std.division})
@@ -373,7 +376,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                         Father / Parent: {fatherOrParent}
                       </p>
                     )}
-                    <p className="text-xs text-slate-500">{std.gender === 'Female' ? 'Female' : 'Male'} • {std.religion || 'Hindu'} - {std.caste || 'Open'}</p>
+                    <p className="text-xs text-slate-500">{std.gender === 'Female' ? 'Female' : 'Male'} • {formatReligionCaste(std.religion, std.caste)}</p>
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -397,7 +400,11 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                 </div>
                 <div className="col-span-2 pt-1 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
                   <span className="text-slate-500">Religion & Caste:</span>
-                  <span className="font-semibold text-slate-900">{std.religion || 'Hindu'} ({std.caste || 'Open'})</span>
+                  <span className="font-semibold text-slate-900">
+                    {normalizeCaste(std.caste)
+                      ? `${std.religion || 'Hindu'} (${normalizeCaste(std.caste)})`
+                      : std.religion || 'Hindu'}
+                  </span>
                 </div>
               </div>
 

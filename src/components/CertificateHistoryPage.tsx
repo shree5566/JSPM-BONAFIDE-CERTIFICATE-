@@ -3,6 +3,7 @@ import { Certificate, SchoolSettings } from '../types';
 import { AVAILABLE_CLASSES, ACADEMIC_YEARS } from '../lib/initialData';
 import { CertificatePreview } from './CertificatePreview';
 import { downloadCertificatePdf, triggerCertificatePrint } from '../lib/pdfUtils';
+import { normalizeCaste, formatReligionCaste } from '../lib/religionUtils';
 import {
   History,
   Search,
@@ -168,7 +169,7 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
                 'Date of Birth': c.dob_snapshot,
                 'Place of Birth': c.birth_place_snapshot || '',
                 'Religion': c.religion_snapshot || '',
-                'Caste': c.caste_snapshot || '',
+                'Caste': normalizeCaste(c.caste_snapshot),
                 'Issued By': c.created_by || 'Staff',
                 'Status': c.status,
                 'Cancellation Reason': c.cancellation_reason || '',
@@ -356,7 +357,7 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">{cert.student_name_snapshot}</div>
                         <div className="text-[11px] text-slate-500">
-                          {cert.religion_snapshot || 'Hindu'} - {cert.caste_snapshot || 'Open'}
+                          {formatReligionCaste(cert.religion_snapshot, cert.caste_snapshot)}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">

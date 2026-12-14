@@ -24,7 +24,7 @@ export interface Student {
   father_name?: string;
   fatherName?: string;
   religion: string;
-  caste: string;
+  caste?: string | null;
   gr_number: string;
   gender: Gender;
   date_of_birth: string; // YYYY-MM-DD
@@ -137,7 +137,7 @@ export interface Certificate {
   parent_name_snapshot?: string;
   father_name_snapshot?: string;
   religion_snapshot: string;
-  caste_snapshot: string;
+  caste_snapshot?: string | null;
   gr_number_snapshot: string;
   gender_snapshot: Gender;
   date_of_birth_snapshot: string;

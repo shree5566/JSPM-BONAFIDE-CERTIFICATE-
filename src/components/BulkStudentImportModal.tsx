@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Department, Gender, Student } from '../types';
 import { firebaseDbService } from '../lib/firebase';
 import { SEC_JR_CLASSES, COLLEGE_CLASSES } from '../constants/departments';
+import { isCasteOptionalForReligion, normalizeCaste, formatReligionCaste } from '../lib/religionUtils';
 import {
   Upload,
   FileSpreadsheet,
@@ -130,8 +131,10 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
       const gr = (rowTokens[grIdx] || '').trim();
       const rawGender = (genderIdx !== -1 ? rowTokens[genderIdx] : 'Male').trim();
       const gender: Gender = /f|female|स्त्री|मुलगी/i.test(rawGender) ? 'Female' : 'Male';
-      const religion = (religionIdx !== -1 ? rowTokens[religionIdx] : 'Hindu').trim() || 'Hindu';
-      const caste = (casteIdx !== -1 ? rowTokens[casteIdx] : 'Open').trim() || 'Open';
+      const religion = (religionIdx !== -1 ? (rowTokens[religionIdx] || '') : 'Hindu').trim();
+      const rawCaste = casteIdx !== -1 ? (rowTokens[casteIdx] || '') : '';
+      const caste = normalizeCaste(rawCaste);
+      const casteOptional = isCasteOptionalForReligion(religion);
       const dobRaw = (dobIdx !== -1 ? rowTokens[dobIdx] : '').trim();
       const dob = normalizeDate(dobRaw);
       const birthPlace = (birthPlaceIdx !== -1 ? rowTokens[birthPlaceIdx] : 'Sarati, Tal - Indapur, Dist - Pune').trim() || 'Sarati, Tal - Indapur, Dist - Pune';
@@ -149,6 +152,12 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
       } else if (!gr) {
         isValid = false;
         errorReason = 'GR Number is required.';
+      } else if (!religion) {
+        isValid = false;
+        errorReason = 'Religion is required.';
+      } else if (!casteOptional && !caste) {
+        isValid = false;
+        errorReason = 'Caste is required for this religion.';
       } else if (!cls) {
         isValid = false;
         errorReason = 'Class / Standard is required.';
@@ -207,7 +216,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
       'Student Name,GR Number,Gender,Date of Birth,Place of Birth,Religion,Caste,Class,Division,Academic Year,Parent Name',
       `Rahul Prakash Patil,1001,Male,2009-06-15,"Sarati, Tal - Indapur, Dist - Pune",Hindu,Maratha,${sampleClass},A,2026-27,Prakash Patil`,
       `Snehal Vilas Jadhav,1002,Female,2009-08-22,"Indapur, Dist - Pune",Hindu,OBC,${sampleClass},A,2026-27,Vilas Jadhav`,
-      `Aarav Santosh Shinde,1003,Male,2010-01-10,"Sarati",Hindu,Open,${sampleClass},B,2026-27,Santosh Shinde`,
+      `Ayaan Firoj Sayyad,1003,Male,2010-01-10,"Sarati",Muslim,,${sampleClass},B,2026-27,Firoj Sayyad`,
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -412,7 +421,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                           <td className="p-2.5 font-mono font-bold text-slate-900">{row.gr_number || '—'}</td>
                           <td className="p-2.5 font-medium text-slate-900">{row.student_name || '—'}</td>
                           <td className="p-2.5 text-slate-600">{row.class} - {row.division}</td>
-                          <td className="p-2.5 text-slate-600">{row.religion} - {row.caste}</td>
+                          <td className="p-2.5 text-slate-600">{formatReligionCaste(row.religion, row.caste)}</td>
                           <td className="p-2.5 font-mono text-slate-600">{row.date_of_birth || '—'}</td>
                         </tr>
                       ))}

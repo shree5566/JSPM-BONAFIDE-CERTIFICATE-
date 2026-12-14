@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Student, Gender, StudentStatus, Department } from '../types';
 import { AVAILABLE_DIVISIONS, ACADEMIC_YEARS, COMMON_RELIGIONS, COMMON_CASTES } from '../lib/initialData';
 import { PRELOADED_DEPARTMENTS, SEC_JR_CLASSES, COLLEGE_CLASSES } from '../constants/departments';
+import { isCasteOptionalForReligion, normalizeCaste } from '../lib/religionUtils';
 import { X, UserPlus, Save, AlertCircle } from 'lucide-react';
 
 interface StudentFormModalProps {
@@ -45,6 +46,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const isCasteOptional = isCasteOptionalForReligion(formData.religion);
+
   // Compute available classes for the selected department
   const selectedDeptObj = departments.find((d) => d.id === (formData.departmentId || defaultDeptId));
   const rawClassList =
@@ -69,7 +72,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
       setFormData({
         student_name: studentToEdit.student_name || '',
         religion: studentToEdit.religion || 'Hindu',
-        caste: studentToEdit.caste || 'Maratha',
+        caste: normalizeCaste(studentToEdit.caste),
         gr_number: studentToEdit.gr_number || '',
         gender: (studentToEdit.gender === 'Female' ? 'Female' : 'Male') as Gender,
         date_of_birth: studentToEdit.date_of_birth || '2012-05-15',
@@ -121,7 +124,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
       setError('Religion is required.');
       return;
     }
-    if (!formData.caste.trim()) {
+    const cleanedCaste = normalizeCaste(formData.caste);
+    if (!isCasteOptional && !cleanedCaste) {
       setError('Caste is required.');
       return;
     }
@@ -166,7 +170,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         ...formData,
         student_name: formData.student_name.trim(),
         religion: formData.religion.trim(),
-        caste: formData.caste.trim(),
+        caste: cleanedCaste,
         gr_number: formData.gr_number.trim(),
         birth_place: formData.birth_place.trim(),
         class: formData.class.trim(),
@@ -262,7 +266,18 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                 required
                 list="religions-list"
                 value={formData.religion}
-                onChange={(e) => setFormData({ ...formData, religion: e.target.value })}
+                onChange={(e) => {
+                  const nextReligion = e.target.value;
+                  const nextOptional = isCasteOptionalForReligion(nextReligion);
+                  setFormData((prev) => ({
+                    ...prev,
+                    religion: nextReligion,
+                    caste:
+                      nextOptional && (prev.caste || '').trim().toLowerCase() === 'maratha'
+                        ? ''
+                        : prev.caste ?? '',
+                  }));
+                }}
                 placeholder="e.g. Hindu, Muslim, Jain, Buddhist"
                 className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
               />
@@ -276,15 +291,25 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
             {/* Caste */}
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Caste <span className="text-red-500">*</span>
+                {isCasteOptional ? (
+                  'Caste (Optional)'
+                ) : (
+                  <>
+                    Caste <span className="text-red-500">*</span>
+                  </>
+                )}
               </label>
               <input
                 type="text"
-                required
+                required={!isCasteOptional}
                 list="castes-list"
-                value={formData.caste}
+                value={formData.caste ?? ''}
                 onChange={(e) => setFormData({ ...formData, caste: e.target.value })}
-                placeholder="e.g. Maratha, Lingayat, SC, ST, OBC, Open"
+                placeholder={
+                  isCasteOptional
+                    ? 'e.g. Optional / Leave blank'
+                    : 'e.g. Maratha, Lingayat, SC, ST, OBC, Open'
+                }
                 className="w-full px-3.5 py-2 bg-slate-50/50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm outline-none transition"
               />
               <datalist id="castes-list">

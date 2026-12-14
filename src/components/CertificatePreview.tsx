@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { Certificate, CertificateSettings, SchoolSettings } from '../types';
 import { School, AlertCircle } from 'lucide-react';
 import { formatDateDisplay, formatDateInWords, getGenderGrammar, resolveCertificateSettings } from '../lib/pdfUtils';
+import { normalizeCaste, formatReligionCaste } from '../lib/religionUtils';
 import { PRELOADED_DEPARTMENTS } from '../constants/departments';
 import { DEFAULT_LOGO_DATA_URL } from '../lib/defaultLogo';
 
@@ -66,9 +67,10 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
     ''
   ).trim();
 
-  // Religion and caste text
-  const religion = certificate.religion_snapshot || 'Hindu';
-  const caste = certificate.caste_snapshot || 'Open';
+  // Religion and caste text (omit caste cleanly when empty, null, or "-")
+  const religion = (certificate.religion_snapshot || '').trim() || 'Hindu';
+  const caste = normalizeCaste(certificate.caste_snapshot);
+  const religionCasteDisplay = formatReligionCaste(religion, caste);
 
   // Resolve Department Object for this certificate
   const deptId = certificate.departmentId || 'sec_jr';
@@ -371,9 +373,10 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
                     <strong className="font-bold text-slate-950">
                       {divisionClean}
                     </strong>{' '}
-                    मध्ये शिकत आहेत. संस्थेच्या जनरल रजिस्टरमधील नोंदीनुसार {grammar.marathiPronounPossessive} धर्म व जात{' '}
+                    मध्ये शिकत आहेत. संस्थेच्या जनरल रजिस्टरमधील नोंदीनुसार {grammar.marathiPronounPossessive}{' '}
+                    {caste ? 'धर्म व जात' : 'धर्म'}{' '}
                     <strong className="font-bold text-slate-950">
-                      {religion} - {caste}
+                      {religionCasteDisplay}
                     </strong>{' '}
                     आहे.
                   </p>
@@ -430,9 +433,10 @@ export const CertificatePreview: React.FC<CertificatePreviewProps> = ({
                     <strong className="font-bold text-slate-950 font-mono">
                       {certificate.academic_year}
                     </strong>
-                    . According to the General Register of the College/Institution, {grammar.possessiveLower} religion and caste are{' '}
+                    . According to the General Register of the College/Institution, {grammar.possessiveLower}{' '}
+                    {caste ? 'religion and caste are' : 'religion is'}{' '}
                     <strong className="font-bold text-slate-950">
-                      {religion} - {caste}
+                      {religionCasteDisplay}
                     </strong>
                     .
                   </p>
