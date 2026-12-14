@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Student, SchoolSettings, Certificate, SerialSuggestionInfo, Department } from '../types';
 import { ACADEMIC_YEARS } from '../lib/initialData';
 import { PRELOADED_DEPARTMENTS } from '../constants/departments';
 import { firebaseDbService } from '../lib/firebase';
 import { CertificatePreview } from './CertificatePreview';
-import { downloadCertificatePdf, triggerCertificatePrint } from '../lib/pdfUtils';
+import { downloadCertificatePdf, triggerCertificatePrint, formatDateDisplay } from '../lib/pdfUtils';
 import { formatReligionCaste } from '../lib/religionUtils';
 import {
   FileText,
@@ -29,8 +29,44 @@ import {
   Info,
   Layers,
   BookOpen,
+  X,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Parses YYYY-MM-DD, DD/MM/YYYY, or ISO date strings to UTC midnight epoch ms
+ * for timezone-safe day difference calculations.
+ */
+function parseDateToUtcMs(dateStr?: string): number | null {
+  if (!dateStr) return null;
+  const clean = String(dateStr).trim();
+  if (!clean) return null;
+
+  // YYYY-MM-DD (or ISO prefix)
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const y = parseInt(isoMatch[1], 10);
+    const m = parseInt(isoMatch[2], 10);
+    const d = parseInt(isoMatch[3], 10);
+    return Date.UTC(y, m - 1, d);
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmyMatch = clean.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (dmyMatch) {
+    const d = parseInt(dmyMatch[1], 10);
+    const m = parseInt(dmyMatch[2], 10);
+    const y = parseInt(dmyMatch[3], 10);
+    return Date.UTC(y, m - 1, d);
+  }
+
+  const parsed = new Date(clean);
+  if (isNaN(parsed.getTime())) return null;
+  return Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
+}
 
 interface GenerateBonafidePageProps {
   students: Student[];
@@ -101,9 +137,67 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [flashAlertKey, setFlashAlertKey] = useState<number>(0);
+  const errorBannerRef = useRef<HTMLDivElement>(null);
 
   // Generated Certificate result state
   const [generatedCertificate, setGeneratedCertificate] = useState<Certificate | null>(null);
+
+  // Check if selected student already has an active (non-cancelled) certificate within 7 days
+  const weeklyDuplicateConflict = useMemo(() => {
+    if (!selectedStudent || !certificateDate) return null;
+
+    const selectedDateMs = parseDateToUtcMs(certificateDate);
+    if (selectedDateMs === null) return null;
+
+    const targetDeptId =
+      activeDepartmentId && activeDepartmentId !== 'all'
+        ? activeDepartmentId
+        : selectedStudent.departmentId || user?.departmentId || 'sec_jr';
+    const studentGrNormalized = (selectedStudent.gr_number || '').trim().toLowerCase();
+
+    // Filter active (Issued, non-cancelled) certificates for this exact student in the active department
+    const studentActiveCerts = (certificates || []).filter((c) => {
+      if (c.status === 'Cancelled') return false;
+      const certDept = c.departmentId || (c as any).department_id || 'sec_jr';
+      if (certDept !== targetDeptId) return false;
+
+      const matchesId = Boolean(c.student_id && c.student_id === selectedStudent.id);
+      const certGrNormalized = (c.gr_number_snapshot || '').trim().toLowerCase();
+      const matchesGr = Boolean(studentGrNormalized && certGrNormalized && certGrNormalized === studentGrNormalized);
+
+      return matchesId || matchesGr;
+    });
+
+    if (studentActiveCerts.length === 0) return null;
+
+    // Sort by certificate_date descending (most recently issued first), then created_at descending
+    const sortedCerts = [...studentActiveCerts].sort((a, b) => {
+      const aDateMs = parseDateToUtcMs(a.certificate_date) ?? 0;
+      const bDateMs = parseDateToUtcMs(b.certificate_date) ?? 0;
+      if (bDateMs !== aDateMs) return bDateMs - aDateMs;
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    });
+
+    // Find the most recent active certificate whose date is within 7 days (inclusive) of selected certificateDate
+    for (const cert of sortedCerts) {
+      const prevDateMs = parseDateToUtcMs(cert.certificate_date);
+      if (prevDateMs === null) continue;
+      const diffDays = Math.round(Math.abs(selectedDateMs - prevDateMs) / MS_PER_DAY);
+      if (diffDays <= 7) {
+        const formattedPrevDate = formatDateDisplay(cert.certificate_date);
+        const studentName = selectedStudent.student_name || cert.student_name_snapshot || 'this student';
+        return {
+          certificate: cert,
+          diffDays,
+          formattedPrevDate,
+          message: `Error: A Bonafide Certificate (No. ${cert.certificate_number}) was already issued to ${studentName} on ${formattedPrevDate}. Cannot issue more than one certificate within 7 days.`,
+        };
+      }
+    }
+
+    return null;
+  }, [selectedStudent, certificateDate, certificates, activeDepartmentId, user?.departmentId]);
 
   // Load and refresh serial number suggestions strictly for active department
   const fetchSerialSuggestions = useCallback(async (forcedYear?: string) => {
@@ -246,6 +340,16 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
     }
     if (!numericSerial || isNaN(numericSerial) || numericSerial <= 0) {
       setError('Please specify a valid positive serial number.');
+      return;
+    }
+
+    // Weekly Duplicate Issuance Restriction (block if an Issued certificate exists within 7 days)
+    if (weeklyDuplicateConflict) {
+      setError(weeklyDuplicateConflict.message);
+      setFlashAlertKey((k) => k + 1);
+      setTimeout(() => {
+        errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 30);
       return;
     }
 
@@ -490,10 +594,41 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
         </div>
       </div>
 
-      {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-medium flex items-center gap-3">
-          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
-          <span>{error}</span>
+      {(error || weeklyDuplicateConflict) && (
+        <div
+          key={flashAlertKey}
+          ref={errorBannerRef}
+          role="alert"
+          className="p-4 sm:p-5 bg-red-600 text-white border-2 border-red-800 rounded-2xl shadow-lg flex items-start justify-between gap-3 animate-pulse-once"
+        >
+          <div className="flex items-start gap-3">
+            <div className="p-2 bg-red-700/80 rounded-xl shrink-0 mt-0.5">
+              <ShieldAlert className="w-5 h-5 text-white" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-red-100">
+                {weeklyDuplicateConflict ? 'Weekly Duplicate Issuance Blocked' : 'Certificate Issuance Error'}
+              </p>
+              <p className="text-xs sm:text-sm font-semibold leading-relaxed text-white">
+                {error || weeklyDuplicateConflict?.message}
+              </p>
+              {weeklyDuplicateConflict && (
+                <p className="text-[11px] text-red-100">
+                  Serial number has not been incremented. You may issue a new certificate after 7 days have passed, or cancel the previous certificate in Certificate History first.
+                </p>
+              )}
+            </div>
+          </div>
+          {error && !weeklyDuplicateConflict && (
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+              className="p-1 text-red-100 hover:text-white hover:bg-red-700 rounded-lg transition cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       )}
 
@@ -685,7 +820,10 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                       type="date"
                       required
                       value={certificateDate}
-                      onChange={(e) => setCertificateDate(e.target.value)}
+                      onChange={(e) => {
+                        setCertificateDate(e.target.value);
+                        setError(null);
+                      }}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition font-medium"
                     />
                     <p className="text-[10px] text-slate-500">

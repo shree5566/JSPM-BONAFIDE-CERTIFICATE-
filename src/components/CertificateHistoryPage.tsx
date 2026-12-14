@@ -39,6 +39,35 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
   const [academicYearFilter, setAcademicYearFilter] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
+  // Dynamic classes list combining standard classes + any classes present in certificates
+  const availableFilterClasses = useMemo(() => {
+    return Array.from(
+      new Set([
+        ...AVAILABLE_CLASSES,
+        ...certificates.map((c) => c.class_snapshot).filter(Boolean),
+      ])
+    );
+  }, [certificates]);
+
+  // Helper to normalize certificate_date into YYYY-MM-DD for accurate inclusive range filtering
+  const normalizeCertDateYmd = (dateStr?: string): string => {
+    if (!dateStr) return '';
+    const clean = String(dateStr).trim();
+    const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    }
+    const dmyMatch = clean.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+    if (dmyMatch) {
+      return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+    }
+    const parsed = new Date(clean);
+    if (isNaN(parsed.getTime())) return '';
+    return parsed.toISOString().slice(0, 10);
+  };
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -70,9 +99,25 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
       const matchesClass = !classFilter || cert.class_snapshot === classFilter;
       const matchesStatus = !statusFilter || cert.status === statusFilter;
 
-      return matchesSearch && matchesYear && matchesClass && matchesStatus;
+      // Inclusive From Date – To Date range filter on certificate_date
+      let matchesDateRange = true;
+      if (startDate || endDate) {
+        const certYmd = normalizeCertDateYmd(cert.certificate_date);
+        if (!certYmd) {
+          matchesDateRange = false;
+        } else {
+          if (startDate && certYmd < startDate) {
+            matchesDateRange = false;
+          }
+          if (endDate && certYmd > endDate) {
+            matchesDateRange = false;
+          }
+        }
+      }
+
+      return matchesSearch && matchesYear && matchesClass && matchesStatus && matchesDateRange;
     });
-  }, [certificates, search, academicYearFilter, classFilter, statusFilter]);
+  }, [certificates, search, academicYearFilter, classFilter, statusFilter, startDate, endDate]);
 
   // Pagination calculations
   const totalPages = Math.max(1, Math.ceil(filteredCertificates.length / pageSize));
@@ -81,11 +126,19 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
     return filteredCertificates.slice(start, start + pageSize);
   }, [filteredCertificates, currentPage, pageSize]);
 
+  const clearDates = () => {
+    setStartDate('');
+    setEndDate('');
+    setCurrentPage(1);
+  };
+
   const clearFilters = () => {
     setSearch('');
     setAcademicYearFilter('');
     setClassFilter('');
     setStatusFilter('');
+    setStartDate('');
+    setEndDate('');
     setCurrentPage(1);
   };
 
@@ -160,13 +213,13 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
               const exportRows = filteredCertificates.map((c) => ({
                 'Certificate Number': c.certificate_number,
                 'Issue Date': c.certificate_date,
-                'Department': c.departmentName || (c.departmentId === 'college' ? 'Senior College' : 'Secondary & Jr. College'),
+                'Department': c.department_name_snapshot || (c as any).departmentName || (c.departmentId === 'college' ? 'Senior College' : 'Secondary & Jr. College'),
                 'Student Name': c.student_name_snapshot,
                 'GR Number': c.gr_number_snapshot,
                 'Class': c.class_snapshot,
                 'Division': c.division_snapshot || 'A',
                 'Academic Year': c.academic_year,
-                'Date of Birth': c.dob_snapshot,
+                'Date of Birth': c.date_of_birth_snapshot || (c as any).dob_snapshot || '',
                 'Place of Birth': c.birth_place_snapshot || '',
                 'Religion': c.religion_snapshot || '',
                 'Caste': normalizeCaste(c.caste_snapshot),
@@ -191,7 +244,11 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
               const url = URL.createObjectURL(blob);
               const a = document.createElement('a');
               a.href = url;
-              a.download = `Bonafide_Register_${new Date().toISOString().slice(0, 10)}.csv`;
+              const dateRangeSuffix =
+                startDate || endDate
+                  ? `${startDate || 'start'}_to_${endDate || 'end'}`
+                  : new Date().toISOString().slice(0, 10);
+              a.download = `Bonafide_Register_${dateRangeSuffix}.csv`;
               a.click();
               URL.revokeObjectURL(url);
             }}
@@ -262,7 +319,7 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition font-medium"
             >
               <option value="">All Classes</option>
-              {AVAILABLE_CLASSES.map((cls) => (
+              {availableFilterClasses.map((cls) => (
                 <option key={cls} value={cls}>
                   {cls}
                 </option>
@@ -287,10 +344,73 @@ export const CertificateHistoryPage: React.FC<CertificateHistoryPageProps> = ({
           </div>
         </div>
 
-        {(search || academicYearFilter || classFilter || statusFilter) && (
-          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+        {/* Date Range Filter Row (From Date – To Date + Clear Dates) */}
+        <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end gap-3">
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+            <div className="space-y-1">
+              <label
+                htmlFor="history-start-date"
+                className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5"
+              >
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                <span>From Date</span>
+              </label>
+              <input
+                id="history-start-date"
+                type="date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition font-medium"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="history-end-date"
+                className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5"
+              >
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                <span>To Date</span>
+              </label>
+              <input
+                id="history-end-date"
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition font-medium"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={clearDates}
+            disabled={!startDate && !endDate}
+            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>Clear Dates</span>
+          </button>
+        </div>
+
+        {(search || academicYearFilter || classFilter || statusFilter || startDate || endDate) && (
+          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs flex-wrap gap-2">
             <span className="text-slate-500">
-              Showing {filteredCertificates.length} of {certificates.length} certificates
+              Showing <strong className="text-slate-800">{filteredCertificates.length}</strong> of{' '}
+              <strong className="text-slate-800">{certificates.length}</strong> certificates
+              {(startDate || endDate) && (
+                <span className="ml-1.5 text-slate-600 font-medium">
+                  ({startDate || 'Beginning'} to {endDate || 'Present'})
+                </span>
+              )}
             </span>
             <button
               type="button"
