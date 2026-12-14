@@ -31,10 +31,22 @@ import {
   BookOpen,
   X,
   ShieldAlert,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Returns the real local system date as YYYY-MM-DD (timezone-safe).
+ */
+function getTodayISOString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 /**
  * Parses YYYY-MM-DD, DD/MM/YYYY, or ISO date strings to UTC midnight epoch ms
@@ -94,17 +106,24 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
   onCertificateGenerated,
 }) => {
   const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const todayISOString = getTodayISOString();
 
   // Search and selected student
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
 
-  // Form parameters
-  const [certificateDate, setCertificateDate] = useState<string>(
-    () => new Date().toISOString().split('T')[0]
-  );
+  // Form parameters (Staff locked to today; Admin allowed today or past dates only)
+  const [certificateDate, setCertificateDate] = useState<string>(() => getTodayISOString());
   const [academicYear, setAcademicYear] = useState<string>(settings.academic_year || '2026-27');
   const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'mr'>('en');
+
+  // Keep Staff users strictly locked to today's real date
+  useEffect(() => {
+    if (!isAdmin && certificateDate !== todayISOString) {
+      setCertificateDate(todayISOString);
+    }
+  }, [isAdmin, certificateDate, todayISOString]);
 
   // Determine active department and prefix
   const currentDeptId = activeDepartmentId || selectedStudent?.departmentId || user?.departmentId || 'sec_jr';
@@ -143,12 +162,12 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
   // Generated Certificate result state
   const [generatedCertificate, setGeneratedCertificate] = useState<Certificate | null>(null);
 
-  // Check if selected student already has an active (non-cancelled) certificate within 7 days
+  // Check if selected student already has an active (non-cancelled) certificate within 7 days of ACTUAL TODAY'S DATE
   const weeklyDuplicateConflict = useMemo(() => {
-    if (!selectedStudent || !certificateDate) return null;
+    if (!selectedStudent) return null;
 
-    const selectedDateMs = parseDateToUtcMs(certificateDate);
-    if (selectedDateMs === null) return null;
+    const todayMs = parseDateToUtcMs(todayISOString);
+    if (todayMs === null) return null;
 
     const targetDeptId =
       activeDepartmentId && activeDepartmentId !== 'all'
@@ -179,25 +198,25 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
       return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
     });
 
-    // Find the most recent active certificate whose date is within 7 days (inclusive) of selected certificateDate
-    for (const cert of sortedCerts) {
-      const prevDateMs = parseDateToUtcMs(cert.certificate_date);
-      if (prevDateMs === null) continue;
-      const diffDays = Math.round(Math.abs(selectedDateMs - prevDateMs) / MS_PER_DAY);
+    // Compare the student's most recently issued active certificate against actual system today (cannot be bypassed by changing form date)
+    const latestCert = sortedCerts[0];
+    const prevDateMs = parseDateToUtcMs(latestCert.certificate_date);
+    if (prevDateMs !== null) {
+      const diffDays = Math.round(Math.abs(todayMs - prevDateMs) / MS_PER_DAY);
       if (diffDays <= 7) {
-        const formattedPrevDate = formatDateDisplay(cert.certificate_date);
-        const studentName = selectedStudent.student_name || cert.student_name_snapshot || 'this student';
+        const formattedPrevDate = formatDateDisplay(latestCert.certificate_date);
+        const studentName = selectedStudent.student_name || latestCert.student_name_snapshot || 'this student';
         return {
-          certificate: cert,
+          certificate: latestCert,
           diffDays,
           formattedPrevDate,
-          message: `Error: A Bonafide Certificate (No. ${cert.certificate_number}) was already issued to ${studentName} on ${formattedPrevDate}. Cannot issue more than one certificate within 7 days.`,
+          message: `Error: A Bonafide Certificate (No. ${latestCert.certificate_number}) was already issued to ${studentName} on ${formattedPrevDate}. Cannot issue more than one certificate within 7 days.`,
         };
       }
     }
 
     return null;
-  }, [selectedStudent, certificateDate, certificates, activeDepartmentId, user?.departmentId]);
+  }, [selectedStudent, todayISOString, certificates, activeDepartmentId, user?.departmentId]);
 
   // Load and refresh serial number suggestions strictly for active department
   const fetchSerialSuggestions = useCallback(async (forcedYear?: string) => {
@@ -330,10 +349,24 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
       setError('Please select an enrolled student to generate the certificate.');
       return;
     }
-    if (!certificateDate) {
+    const liveTodayISO = getTodayISOString();
+    const effectiveCertificateDate = isAdmin ? certificateDate : liveTodayISO;
+
+    if (!effectiveCertificateDate) {
       setError('Please select a valid certificate date.');
       return;
     }
+
+    // Strict future-date block (applies to both Staff and Admin)
+    if (effectiveCertificateDate > liveTodayISO) {
+      setError('Error: Future dates are not permitted for Certificate Date. Please select today or a past date.');
+      setFlashAlertKey((k) => k + 1);
+      setTimeout(() => {
+        errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 30);
+      return;
+    }
+
     if (!academicYear) {
       setError('Please specify the academic year for the certificate.');
       return;
@@ -343,7 +376,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
       return;
     }
 
-    // Weekly Duplicate Issuance Restriction (block if an Issued certificate exists within 7 days)
+    // Weekly Duplicate Issuance Restriction (strictly enforced against actual today's system date)
     if (weeklyDuplicateConflict) {
       setError(weeklyDuplicateConflict.message);
       setFlashAlertKey((k) => k + 1);
@@ -377,7 +410,7 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
       const staffName = user?.name || user?.email || 'School Staff';
       const createdCert = await firebaseDbService.createCertificate(
         selectedStudent,
-        certificateDate,
+        effectiveCertificateDate,
         academicYear,
         staffName,
         currentPrefix,
@@ -813,21 +846,44 @@ export const GenerateBonafidePage: React.FC<GenerateBonafidePageProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {/* Certificate Date */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-900 block">
-                      Certificate Date *
+                    <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <span>Certificate Date *</span>
+                      {!isAdmin && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-500">
+                          <Lock className="w-3 h-3" />
+                          <span>Locked</span>
+                        </span>
+                      )}
                     </label>
                     <input
                       type="date"
                       required
-                      value={certificateDate}
+                      value={isAdmin ? certificateDate : todayISOString}
+                      min={!isAdmin ? todayISOString : undefined}
+                      max={todayISOString}
+                      readOnly={!isAdmin}
+                      disabled={!isAdmin}
                       onChange={(e) => {
-                        setCertificateDate(e.target.value);
+                        if (!isAdmin) return;
+                        const nextVal = e.target.value;
+                        if (nextVal && nextVal > todayISOString) {
+                          setError('Error: Future dates are not permitted for Certificate Date. Please select today or a past date.');
+                          setFlashAlertKey((k) => k + 1);
+                          return;
+                        }
+                        setCertificateDate(nextVal);
                         setError(null);
                       }}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition font-medium"
+                      className={`w-full px-3 py-2 border border-slate-200 rounded-xl text-xs outline-none transition font-medium ${
+                        !isAdmin
+                          ? 'bg-slate-100 text-slate-600 cursor-not-allowed'
+                          : 'bg-slate-50 focus:ring-2 focus:ring-slate-900 focus:border-slate-900'
+                      }`}
                     />
                     <p className="text-[10px] text-slate-500">
-                      Issue date printed on certificate
+                      {isAdmin
+                        ? 'Today or past dates only (future dates blocked)'
+                        : "Locked to today's system date"}
                     </p>
                   </div>
 
